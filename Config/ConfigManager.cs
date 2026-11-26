@@ -50,7 +50,8 @@ namespace CrusaderDETweaker
             new GlobalConfigSystem(),
             new UnitConfigSystem(),
             new StructureConfigSystem(),
-            new DamageMatrixConfigSystem()
+            new DamageMatrixConfigSystem(),
+            new Config.ModdedUnits.ModdedUnitConfigSystem()
         };
 
         /// <summary>

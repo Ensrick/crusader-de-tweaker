@@ -107,6 +107,12 @@ namespace CrusaderDETweaker
 
         private bool _isInitialized;
 
+        // Multiplayer config sync (SHCDE-SE 1.41.0 Lobby Mod Settings). Constructed and
+        // registered in Awake (SE requires registration before the lobby view binds);
+        // the blob content is installed later, in CrusaderLibrary_LibraryLoaded, once
+        // ConfigManager.Initialize() has generated/migrated the files it packs.
+        private CrusaderDETweaker.Config.Sync.ConfigSyncLobbySettings _lobbySettings;
+
         // Unity frame pump for the transition dispatcher: recruited/transitioned units can only
         // be modified after the native transformation completes, so per-unit work queued by
         // OnUnitTransition is drained here, on a later frame.
@@ -121,6 +127,21 @@ namespace CrusaderDETweaker
             Logger = base.Logger;
 
             Logger.LogInfo("CrusaderDETweaker loading");
+
+            // Lobby tab for multiplayer config sync. The modName string doubles as the
+            // sync packet identifier and must be identical on every peer - never localize
+            // or version it.
+            try
+            {
+                _lobbySettings = new CrusaderDETweaker.Config.Sync.ConfigSyncLobbySettings();
+                CrusaderDETweaker.Config.Sync.ConfigSyncManager.LobbySettings = _lobbySettings;
+                GameXAMLManagerAPI.Instance.RegisterLobbyModSettings(
+                    this, "Unit Stat Editor", _lobbySettings, "ScriptExtenderUI/CDTLobbySettings.xaml");
+            }
+            catch (System.Exception ex)
+            {
+                Logger.LogError($"Lobby config-sync registration failed (mod still works, no MP sync): {ex.Message}");
+            }
 
             SHCDESE.API.LowLevel.CrusaderLibrary.Instance.LibraryLoaded += (handle, memory) => CrusaderLibrary_LibraryLoaded();
         }
@@ -164,6 +185,11 @@ namespace CrusaderDETweaker
                 // Use a custom ConfigFile in the plugin subfolder instead of the default BepInEx location
                 var bepInExCfgPath = Path.Combine(Paths.ConfigPath, "CrusaderDETweaker", "CrusaderDETweaker_GlobalMultipliers.cfg");
                 BepInExConfigManager.Initialize(new ConfigFile(bepInExCfgPath, true));
+
+                // Multiplayer config sync: pack this machine's freshly generated/migrated
+                // files. Only broadcast if we later HOST a lobby ([SyncHostOnly]).
+                CrusaderDETweaker.Config.Sync.ConfigSyncManager.Initialize();
+                _lobbySettings?.SetLocalBlob(CrusaderDETweaker.Config.Sync.ConfigSyncManager.BuildLocalBlob());
 
                 // QA self-check: run the core-logic unit suites on load and log PASS/FAIL to
                 // LogOutput.log. Mock handlers only — no game-API calls, safe during init. This

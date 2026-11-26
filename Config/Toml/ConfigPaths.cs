@@ -29,10 +29,19 @@ namespace CrusaderDETweaker.Config.Toml
     internal static class ConfigPaths
     {
         /// <summary>
+        /// When set (multiplayer client with host config sync active), all TOML and CSV
+        /// reads resolve into this directory instead of the live config folder, so the
+        /// apply pipeline and session hooks consume the HOST's files unchanged. Generation
+        /// only runs at init (before any lobby exists), so generated files never land here.
+        /// Managed exclusively by Config.Sync.ConfigSyncManager.
+        /// </summary>
+        internal static string SessionOverrideDir;
+
+        /// <summary>
         /// Base config directory path (from BepInEx Paths.ConfigPath + plugin subfolder).
         /// Typically: %APPDATA%\BepInEx\config\CrusaderDETweaker\
         /// </summary>
-        private static string ConfigDir => Path.Combine(Paths.ConfigPath, "CrusaderDETweaker");
+        private static string ConfigDir => SessionOverrideDir ?? Path.Combine(Paths.ConfigPath, "CrusaderDETweaker");
 
         internal static string Units => Path.Combine(ConfigDir, "CrusaderDETweaker_Units.toml");
         internal static string Structures => Path.Combine(ConfigDir, "CrusaderDETweaker_Structures.toml");

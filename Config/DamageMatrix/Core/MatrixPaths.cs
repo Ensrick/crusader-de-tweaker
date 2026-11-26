@@ -35,8 +35,11 @@ namespace CrusaderDETweaker.Config.DamageMatrix.Core
     {
         /// <summary>
         /// Base config directory: {GameDir}\BepInEx\config\CrusaderDETweaker\
+        /// Honors ConfigPaths.SessionOverrideDir (multiplayer host-config sync) so the
+        /// matrix loaders read the host's CSVs from SessionSync\DamageMatrices\.
         /// </summary>
-        private static string ConfigDir => Path.Combine(Paths.ConfigPath, "CrusaderDETweaker");
+        private static string ConfigDir =>
+            Toml.ConfigPaths.SessionOverrideDir ?? Path.Combine(Paths.ConfigPath, "CrusaderDETweaker");
 
         /// <summary>
         /// Subfolder for all damage matrix CSV files: {ConfigDir}\DamageMatrices\

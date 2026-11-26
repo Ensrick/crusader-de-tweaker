@@ -111,8 +111,13 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Config\Core\IConfigSystem.cs" />
+    <Compile Include="Config\ModdedUnits\ModdedUnitConfigApi.cs" />
+    <Compile Include="Config\ModdedUnits\ModdedUnitConfigStore.cs" />
+    <Compile Include="Config\ModdedUnits\ModdedUnitConfigSystem.cs" />
     <Compile Include="Config\Core\StableTracking.cs" />
     <Compile Include="Config\Core\UnitTransitionDispatcher.cs" />
+    <Compile Include="Config\Sync\ConfigSyncLobbySettings.cs" />
+    <Compile Include="Config\Sync\ConfigSyncManager.cs" />
     <Compile Include="Config\DamageMatrix\Core\MatrixGenerator.cs" />
     <Compile Include="Config\DamageMatrix\Core\MatrixLoader.cs" />
     <Compile Include="Config\DamageMatrix\Core\MatrixPaths.cs" />
