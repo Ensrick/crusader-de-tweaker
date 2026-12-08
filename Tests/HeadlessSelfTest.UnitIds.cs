@@ -5,30 +5,43 @@
 //          "[0/9999]" + "[GetOwner] Could not find unit by id: 0" (2371 times). Runs after the limits editor stage, or
 //          alone with "-cdt-selftest-only unitids" (not passed by the shared runner yet).
 //
+// GAME FACTS: see Tests/UnitIdsHits.cs. In short: the projectile tick runs with context unit id = the unit table's
+//   high-water mark = the highest unit slot in use + 1, which the units tick recomputes every tick; it is 10000 only
+//   while unit slot 9999 is in use (a full unit table).
+//
 // WHAT IT DOES (editor map; the Script Extender's log lines are counted by a BepInEx log listener during the stage):
-//   A. Context unit id outside a unit's own tick. An Archer (player 1) shoots a pinned enemy Pikeman 10 tiles away. At
-//      every hit (OnUnitTakeProjectileDamageEx, raised from the game's projectile tick) the stage notes the context unit
-//      id (Script Extender GetCurrentContextUnitId) and the unit table's high-water mark (GameUnitManager +0). After
-//      UnitIdsHits hits it sets the mark to 10000, as DLL_LoadSaveGame does (RVA 0x7188B), and at the next hit damages an
-//      enemy Apothecary by 1 (Script Extender Building.Damage: the tile damage event StructureDamageMultiplierHandler
-//      reads the attacker from), the way a rock or a fire hits a building in the projectile tick. Checks: the context id
-//      at the hits equals the mark and is never the shooter; with the mark at 10000 the handler logs no
-//      "[GetType] Could not find unit by id: 10000".
+//   A. An Archer (player 1) shoots a pinned enemy Pikeman 10 tiles away. Every hit (OnUnitTakeProjectileDamageEx Pre,
+//      raised inside the game's projectile tick) records its phase, the context unit id (Script Extender
+//      GetCurrentContextUnitId), the high-water mark (GameUnitManager +0) and the highest slot in use.
+//      Phase 1 (UnitIdsHitTarget hits): the mark the game keeps. Check: context id = mark, never the shooter.
+//      Phase 2: the stage writes 10000 into the mark between two ticks, as DLL_LoadSaveGame does (RVA 0x7188B), and waits
+//      for one hit. Check: the hit saw the mark the units tick recomputed, not 10000.
+//      Phase 3: at the next hit the stage sets the context unit id itself to 10000 (what the projectile tick runs with
+//      while slot 9999 is in use) and damages an enemy Apothecary by 1 through Script Extender Building.Damage, which
+//      raises the tile damage event StructureDamageMultiplierHandler handles, the way a rock or a fire hits a building
+//      in the projectile tick; then it puts the id back. For that one call DemolisherBuildingDamageMultiplier is 2 (the
+//      handler returns before its attacker lookup while every structure multiplier is 1.0) and DebugLogging is on (the
+//      handler then logs "[DBG-BldgDmg-4] attackingUnitId=10000", the proof it reached the lookup), both in memory with
+//      BepInEx autosave off. Check: that line was logged, and no "[GetType] Could not find unit by id: 10000" or
+//      "out of range: [10000/9999]".
 //   B. Failed Knight spawns. The unit limit is set to the first free unit slot, so every slot the game may use is taken;
 //      three Knights are spawned for the local player (RequiresHorse = true by default, so StableTracking runs for
 //      them; the game's spawn returns 0 and OnUnitCreate Post still fires) and the limit is put back. Checks: the spawns
 //      return 0 and no "[GetOwner] Could not find unit by id: 0" is logged.
-//   The mark is put back afterwards when no unit slot at or above it is in use (else it stays, as after a save load).
 //
 // IMPORTANT FOR AI AGENTS:
-// - The code under test is StructureDamageMultiplierHandler.AttackerType and StableTracking.TryLinkUnitToStable; with
-//   2.11.2 the same stage logged one error + warning pair per Building.Damage and per Knight (the GitLab #10 lines).
+// - The code under test is StructureDamageMultiplierHandler.AttackerType and StableTracking.TryLinkUnitToStable.
+// - #34 (2.11.19 run, both context checks SKIP): the stage read the mark before its own spawns and counted only hits at
+//   that mark, and it relied on a mark of 10000 written between ticks, which the units tick always recomputes. Hits are
+//   counted by phase (Tests/UnitIdsHits.cs, on-load suite UnitIdsHits).
 // - A check that cannot be measured is a "SKIP" note, never a PASS.
 //
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BepInEx.Configuration;
 using BepInEx.Logging;
+using CrusaderDETweaker.Config.BepInEx;
 using CrusaderDETweaker.Config.BepInEx.Systems.Handlers;
 using CrusaderDETweaker.Config.Core;
 using CrusaderDETweaker.Config.Toml.Units.Properties;
@@ -44,23 +57,25 @@ namespace CrusaderDETweaker.Tests
     internal sealed partial class HeadlessSelfTest
     {
         private const int UnitIdsStage = 60;
-        private const int UnitIdsX = 360, UnitIdsY = 430, UnitIdsHits = 3, UnitIdsPhaseTicks = 900, UnitIdsKnights = 3;
+        private const int UnitIdsX = 360, UnitIdsY = 430, UnitIdsHitTarget = 3, UnitIdsPhaseTicks = 900, UnitIdsKnights = 3;
         // DLL_LoadSaveGame -> 0x71670: "mov dword ptr [rip + x], 10000" at 0x7188B (game 2.8.2), x = GameUnitManager +0.
         private const ulong MarkStoreRva = 0x7188B;
         internal const string SeOutOfRange10000 = "out of range: [10000/9999]", SeGetType10000 = "[GetType] Could not find unit by id: 10000",
-            SeOutOfRange0 = "out of range: [0/9999]", SeGetOwner0 = "[GetOwner] Could not find unit by id: 0";
+            SeOutOfRange0 = "out of range: [0/9999]", SeGetOwner0 = "[GetOwner] Could not find unit by id: 0",
+            HandlerLine10000 = "[DBG-BldgDmg-4] attackingUnitId=10000";
 
-        /// <summary>Counts Script Extender log lines containing given texts while it is in BepInEx's listener list.</summary>
-        private sealed class SeLogProbe : ILogListener
+        /// <summary>Counts log lines of one source containing given texts while it is in BepInEx's listener list.</summary>
+        private sealed class LogProbe : ILogListener
         {
+            private readonly string _source;
             private readonly string[] _texts;
             private readonly int[] _counts;
 
-            internal SeLogProbe(params string[] texts) { _texts = texts; _counts = new int[texts.Length]; }
+            internal LogProbe(string source, params string[] texts) { _source = source; _texts = texts; _counts = new int[texts.Length]; }
 
             public void LogEvent(object sender, LogEventArgs eventArgs)
             {
-                if (eventArgs?.Source?.SourceName != "SHCDE-SE") return;
+                if (eventArgs?.Source?.SourceName != _source) return;
                 string text = eventArgs.Data?.ToString();
                 if (text == null) return;
                 for (int i = 0; i < _texts.Length; i++)
@@ -74,17 +89,13 @@ namespace CrusaderDETweaker.Tests
             public void Dispose() { }
         }
 
-        private sealed class UnitIdsHit
-        {
-            internal int Context, Mark, Shooter, Index;
-        }
-
-        private int _uStep, _uArcher, _uTarget, _uBuilding, _uMarkBefore, _uPhaseTick, _uDamageContext = -1, _uDamageMark = -1;
-        private SeLogProbe _uProbe;
+        private int _uStep, _uArcher, _uTarget, _uBuilding, _uMarkBefore, _uMarkAfterSpawns, _uPhaseTick, _uDamageContext = -1;
+        private int _uHandlerLines = -1, _uGetType10000 = -1, _uOutOfRange10000 = -1;
+        private LogProbe _uProbe, _uOwnProbe;
         private IDisposable _uSub;
-        private volatile bool _uArmed;
+        private volatile int _uPhase;
         private volatile bool _uDamaged;
-        private string _uDamageError;
+        private string _uDamageError, _uDamageSetup;
         private readonly List<UnitIdsHit> _uHits = new List<UnitIdsHit>();
 
         private void StartUnitIds(float now)
@@ -100,6 +111,26 @@ namespace CrusaderDETweaker.Tests
             return va != 0 ? (uint*)va : null;
         }
 
+        private static unsafe int* ContextPointer()
+        {
+            ulong va = Plugin.GlobalsApi?.CurrentContextUnitIdVA ?? 0;
+            return va != 0 ? (int*)va : null;
+        }
+
+        /// <summary>The highest unit slot in use (Script Extender AliveState, the game's +0x6E4 word), 0 for none.</summary>
+        private static unsafe int HighestSlotInUse()
+        {
+            var units = GameUnitManagerAPI.Instance;
+            for (int id = GameUnitManager.LastLiveUnitId; id > 0; id--)
+                if (units.TryGetUnitById(id, out GameUnit* u) && u->r_AliveState != AliveState.None) return id;
+            return 0;
+        }
+
+        private int HitsInPhase(int phase)
+        {
+            lock (_uHits) return UnitIdsHits.Count(_uHits, phase);
+        }
+
         /// <summary>One frame of the stage; true when it is finished.</summary>
         private unsafe bool UnitIdsTick(float now)
         {
@@ -108,16 +139,18 @@ namespace CrusaderDETweaker.Tests
             switch (_uStep)
             {
                 case 0:
-                    if (mark == null) { Note("SKIP unit id stage: the Script Extender found no GameUnitManager"); return true; }
-                    _uProbe = new SeLogProbe(SeOutOfRange10000, SeGetType10000, SeOutOfRange0, SeGetOwner0);
+                    if (mark == null || ContextPointer() == null) { Note("SKIP unit id stage: the Script Extender found no GameUnitManager or context unit id"); return true; }
+                    _uProbe = new LogProbe("SHCDE-SE", SeOutOfRange10000, SeGetType10000, SeOutOfRange0, SeGetOwner0);
+                    _uOwnProbe = new LogProbe(Plugin.Logger.SourceName, HandlerLine10000);
                     BepInEx.Logging.Logger.Listeners.Add(_uProbe);
+                    BepInEx.Logging.Logger.Listeners.Add(_uOwnProbe);
                     _uMarkBefore = (int)*mark;
                     ulong module = (ulong)(long)GetModuleHandleW("CrusaderDE.dll");
                     // "C7 05 disp32 imm32": the displacement counts from the end of the instruction, after the immediate.
                     ulong store = module != 0 ? RipTarget(module, MarkStoreRva, new byte[] { 0xC7, 0x05 }) : 0;
                     bool storeOk = store != 0 && store + 4 == (ulong)mark && *(int*)(module + MarkStoreRva + 6) == GameUnitManager.NativeUnitSlotCount;
                     Note($"Unit table high-water mark (GameUnitManager +0) {_uMarkBefore}; DLL_LoadSaveGame's store at RVA {MarkStoreRva:X} " +
-                         (storeOk ? $"writes {GameUnitManager.NativeUnitSlotCount} there (checked in memory)" : "not found (different game build): the mark is still set to 10000 below"));
+                         (storeOk ? $"writes {GameUnitManager.NativeUnitSlotCount} there (checked in memory)" : "not found (different game build)"));
 
                     _uArcher = Spawn(eChimps.CHIMP_TYPE_ARCHER, UnitIdsX, UnitIdsY, 1);
                     _uTarget = Spawn(eChimps.CHIMP_TYPE_PIKEMAN, UnitIdsX + 10, UnitIdsY, 2);
@@ -130,40 +163,46 @@ namespace CrusaderDETweaker.Tests
                         if (buildings.TryGetBuildingById(id, out GameBuilding* b) && b->r_AliveState != AliveState.MarkedForDeletion && b->r_PlayerIdOwner == 2 &&
                             b->r_TilePositionXBegin == UnitIdsX + 4 && b->r_TilePositionYBegin == UnitIdsY + 12)
                             _uBuilding = id;
+                    _uMarkAfterSpawns = (int)*mark;
                     Note($"Unit id stage: Archer {_uArcher} (player 1) at {Pos(_uArcher)}, pinned Pikeman {_uTarget} (player 2) at {Pos(_uTarget)}, " +
-                         $"Apothecary {(_uBuilding > 0 ? _uBuilding.ToString() : "not placed")} (player 2)");
+                         $"Apothecary {(_uBuilding > 0 ? _uBuilding.ToString() : "not placed")} (player 2); mark {_uMarkAfterSpawns} after the spawns, " +
+                         $"highest slot in use {HighestSlotInUse()}");
                     _uSub = UnitR3EventHooks.OnUnitTakeProjectileDamageEx.Observable
                         .Where(a => a.Phase == EventHookPhase.Pre)
                         .Subscribe(a => OnUnitIdsHit(a.AttackingUnitId));
                     _uPhaseTick = tick;
+                    _uPhase = UnitIdsHits.PhaseGameMark;
                     _uStep = 1;
                     return false;
 
-                case 1:   // hits with the mark the game keeps on this map
-                    if (HitsWith(_uMarkBefore) < UnitIdsHits && tick - _uPhaseTick < UnitIdsPhaseTicks) return false;
-                    *mark = (uint)GameUnitManager.NativeUnitSlotCount;
-                    _uArmed = _uBuilding > 0;
-                    Note($"Unit table high-water mark set to {*mark} (as after loading a save) at tick {tick}" + (_uArmed ? "; the next hit damages the Apothecary by 1" : ""));
+                case 1:   // hits with the mark the game keeps
+                    if (HitsInPhase(UnitIdsHits.PhaseGameMark) < UnitIdsHitTarget && tick - _uPhaseTick < UnitIdsPhaseTicks) return false;
+                    *mark = (uint)UnitIdsHits.SlotCount;   // between two ticks: Tick runs under the game's engine lock
+                    Note($"Unit table high-water mark set to {*mark} between two ticks (as DLL_LoadSaveGame does) at tick {tick}");
                     _uPhaseTick = tick;
+                    _uPhase = UnitIdsHits.PhaseMarkWritten;
                     _uStep = 2;
                     return false;
 
-                case 2:   // hits with 10000
-                    if ((HitsWith(GameUnitManager.NativeUnitSlotCount) < UnitIdsHits || (_uArmed && !_uDamaged)) && tick - _uPhaseTick < UnitIdsPhaseTicks) return false;
+                case 2:   // one hit after that write
+                    if (HitsInPhase(UnitIdsHits.PhaseMarkWritten) < 1 && tick - _uPhaseTick < UnitIdsPhaseTicks) return false;
+                    _uPhaseTick = tick;
+                    _uPhase = _uBuilding > 0 ? UnitIdsHits.PhaseContext10000 : 0;
+                    _uStep = 3;
+                    return false;
+
+                case 3:   // the hit at which the building is damaged with context unit id 10000
+                    if (_uBuilding > 0 && !_uDamaged && _uDamageError == null && tick - _uPhaseTick < UnitIdsPhaseTicks) return false;
+                    _uPhase = 0;
                     _uSub?.Dispose(); _uSub = null;
-                    _uArmed = false;
                     FinishUnitIdsContext(mark, tick);
                     CheckFailedKnightSpawns();
                     BepInEx.Logging.Logger.Listeners.Remove(_uProbe);
-                    Note("Script Extender lines during the unit id stage: " + _uProbe.Summary());
+                    BepInEx.Logging.Logger.Listeners.Remove(_uOwnProbe);
+                    Note("Script Extender lines during the unit id stage: " + _uProbe.Summary() + "; the mod's own: " + _uOwnProbe.Summary());
                     return true;
             }
             return true;
-        }
-
-        private int HitsWith(int mark)
-        {
-            lock (_uHits) return _uHits.Count(h => h.Mark == mark);   // the stage's Archer is the only shooter on the map
         }
 
         /// <summary>Runs on the game's simulation thread, inside its projectile tick.</summary>
@@ -171,61 +210,101 @@ namespace CrusaderDETweaker.Tests
         {
             try
             {
+                int phase = _uPhase;
+                if (phase == 0) return;
                 uint* mark = MarkPointer();
                 var hit = new UnitIdsHit
                 {
+                    Phase = phase,
                     Context = GameUnitManagerAPI.Instance.GetCurrentContextUnitId(),
                     Mark = mark != null ? (int)*mark : -1,
-                    Shooter = shooter
+                    Shooter = shooter,
+                    Highest = HighestSlotInUse()
                 };
                 lock (_uHits) { hit.Index = _uHits.Count + 1; _uHits.Add(hit); }
-                if (_uArmed && !_uDamaged && hit.Mark == GameUnitManager.NativeUnitSlotCount)
-                {
-                    _uDamaged = true;
-                    _uDamageContext = GameUnitManagerAPI.Instance.GetCurrentContextUnitId();
-                    _uDamageMark = hit.Mark;
-                    GameBuildingManagerAPI.Instance.Damage(_uBuilding, 1, 1);
-                }
+                if (phase == UnitIdsHits.PhaseContext10000 && !_uDamaged && _uDamageError == null) DamageWithContext10000();
             }
             catch (Exception ex) { _uDamageError = ex.GetType().Name + ": " + ex.Message; }
+        }
+
+        /// <summary>Building damage in the projectile tick while the context unit id is 10000 (slot 9999 in use). Everything
+        /// it changes is put back before it returns: the context unit id, the two config values and BepInEx autosave.</summary>
+        private unsafe void DamageWithContext10000()
+        {
+            int* context = ContextPointer();
+            ConfigEntry<float> demolisher = BepInExConfigManager.StructureMultipliers?.DemolisherBuildingDamageMultiplier;
+            ConfigEntry<bool> debug = BepInExConfigManager.DebugLogging;
+            if (context == null || demolisher == null || debug == null)
+            {
+                _uDamageError = $"setup missing: context id {(context != null)}, DemolisherBuildingDamageMultiplier {(demolisher != null)}, DebugLogging {(debug != null)}";
+                return;
+            }
+            ConfigFile file = demolisher.ConfigFile, debugFile = debug.ConfigFile;
+            bool save = file.SaveOnConfigSet, debugSave = debugFile.SaveOnConfigSet, debugBefore = debug.Value;
+            float demolisherBefore = demolisher.Value;
+            int contextBefore = *context;
+            int lines = _uOwnProbe.Count(HandlerLine10000), types = _uProbe.Count(SeGetType10000), range = _uProbe.Count(SeOutOfRange10000);
+            try
+            {
+                file.SaveOnConfigSet = false; debugFile.SaveOnConfigSet = false;
+                if (Math.Abs(demolisher.Value - 1f) < 0.0001f) demolisher.Value = 2f;
+                debug.Value = true;
+                *context = UnitIdsHits.SlotCount;
+                _uDamageContext = GameUnitManagerAPI.Instance.GetCurrentContextUnitId();
+                GameBuildingManagerAPI.Instance.Damage(_uBuilding, 1, 1);
+            }
+            finally
+            {
+                *context = contextBefore;
+                debug.Value = debugBefore;
+                demolisher.Value = demolisherBefore;
+                file.SaveOnConfigSet = save; debugFile.SaveOnConfigSet = debugSave;
+            }
+            _uHandlerLines = _uOwnProbe.Count(HandlerLine10000) - lines;
+            _uGetType10000 = _uProbe.Count(SeGetType10000) - types;
+            _uOutOfRange10000 = _uProbe.Count(SeOutOfRange10000) - range;
+            _uDamageSetup = $"context id {contextBefore} -> {_uDamageContext} -> {*context}, DemolisherBuildingDamageMultiplier {demolisherBefore} " +
+                            $"(2 for the call when 1), DebugLogging {debugBefore} (on for the call), autosave {save} (off for the call)";
+            _uDamaged = true;
         }
 
         private unsafe void FinishUnitIdsContext(uint* mark, int tick)
         {
             List<UnitIdsHit> hits;
             lock (_uHits) hits = _uHits.ToList();
-            var before = hits.Where(h => h.Mark == _uMarkBefore).ToList();
-            var raised = hits.Where(h => h.Mark == GameUnitManager.NativeUnitSlotCount).ToList();
-            string Describe(List<UnitIdsHit> list) => list.Count == 0 ? "no hits" :
-                string.Join(", ", list.Take(6).Select(h => $"hit {h.Index}: context {h.Context}, mark {h.Mark}")) + (list.Count > 6 ? $" (+{list.Count - 6})" : "");
-            if (before.Count == 0 || raised.Count == 0)
-                Note($"SKIP context id at projectile hits: the Archer {_uArcher} hit {before.Count} / {raised.Count} times (mark {_uMarkBefore} / 10000) within {UnitIdsPhaseTicks} ticks each");
-            else
-                Check("Context unit id in the projectile tick = the unit table's high-water mark, not the shooter",
-                    hits.All(h => h.Context == h.Mark && h.Context != h.Shooter),
-                    $"mark {_uMarkBefore}: {Describe(before)}; mark 10000: {Describe(raised)}; shooters reported [{string.Join(", ", hits.Select(h => h.Shooter).Distinct())}] (Archer {_uArcher})");
+            var game = UnitIdsHits.InPhase(hits, UnitIdsHits.PhaseGameMark);
+            var written = UnitIdsHits.InPhase(hits, UnitIdsHits.PhaseMarkWritten);
+            string shooters = $"shooters reported [{string.Join(", ", hits.Select(h => h.Shooter).Distinct())}] (Archer {_uArcher})";
 
-            if (_uDamageError != null) Check("Building damage in the projectile tick", false, _uDamageError);
-            else if (!_uDamaged) Note($"SKIP structure damage with context id 10000: {(_uBuilding > 0 ? "no projectile hit with the mark at 10000" : "no Apothecary placed")}");
+            if (game.Count == 0)
+                Note($"SKIP context id at projectile hits: the Archer {_uArcher} did not hit within {UnitIdsPhaseTicks} ticks (mark {_uMarkAfterSpawns} after the spawns)");
+            else
+                Check("Context unit id in the projectile tick = the unit table's high-water mark (highest slot in use + 1), not the shooter",
+                    UnitIdsHits.ContextIsMark(hits, UnitIdsHits.PhaseGameMark),
+                    $"mark {_uMarkBefore} before the stage's spawns, {_uMarkAfterSpawns} after; {UnitIdsHits.Describe(game)}; {shooters}");
+
+            if (written.Count == 0)
+                Note($"SKIP mark of 10000 written between two ticks: no hit within {UnitIdsPhaseTicks} ticks after the write");
+            else
+                Check("A high-water mark of 10000 written between two ticks (as DLL_LoadSaveGame does) never reaches the projectile tick: the units tick sets it again",
+                    UnitIdsHits.MarkRecomputed(hits, UnitIdsHits.PhaseMarkWritten, UnitIdsHits.SlotCount),
+                    $"{UnitIdsHits.Describe(written)}");
+
+            if (_uDamageError != null) Check("Building damage in the projectile tick with context unit id 10000", false, _uDamageError);
+            else if (!_uDamaged) Note($"SKIP structure damage with context unit id 10000: {(_uBuilding > 0 ? $"no hit within {UnitIdsPhaseTicks} ticks" : "no Apothecary placed")}");
             else
             {
-                int types = _uProbe.Count(SeGetType10000), errors = _uProbe.Count(SeOutOfRange10000);
-                Check("Structure damage with context id 10000 (after a save load): no Script Extender lookup of unit 10000",
-                    _uDamageContext == GameUnitManager.NativeUnitSlotCount && types == 0 && errors == 0 &&
-                    StructureDamageMultiplierHandler.AttackerType(_uDamageContext) == eChimps.CHIMP_TYPE_NULL,
-                    $"context id at the damage {_uDamageContext} (mark {_uDamageMark}); \"{SeGetType10000}\" x{types}, \"{SeOutOfRange10000}\" x{errors}; " +
-                    $"AttackerType({_uDamageContext}) = {StructureDamageMultiplierHandler.AttackerType(_uDamageContext)}");
+                eChimps attacker = StructureDamageMultiplierHandler.AttackerType(UnitIdsHits.SlotCount);
+                Check("Structure damage while the projectile tick's context unit id is 10000 (unit slot 9999 in use): no Script Extender lookup of unit 10000",
+                    UnitIdsHits.Context10000Clean(_uDamageContext, _uHandlerLines, _uGetType10000, _uOutOfRange10000, attacker == eChimps.CHIMP_TYPE_NULL),
+                    $"{_uDamageSetup}; \"{HandlerLine10000}\" x{_uHandlerLines} (the handler reached its attacker lookup), " +
+                    $"\"{SeGetType10000}\" x{_uGetType10000}, \"{SeOutOfRange10000}\" x{_uOutOfRange10000}; AttackerType(10000) = {attacker}");
             }
 
             var units = GameUnitManagerAPI.Instance;
             foreach (int id in new[] { _uArcher, _uTarget }) if (id > 0) units.DeleteUnitSafe(id);
             if (_uBuilding > 0) GameBuildingManagerAPI.Instance.DeleteBuildingSafe(_uBuilding);
-            // Put the mark back unless a slot at or above it is in use (then the game's own loops need the higher mark).
-            int highest = 0;
-            for (int id = GameUnitManager.LastLiveUnitId; id > 0 && highest == 0; id--)
-                if (units.TryGetUnitById(id, out GameUnit* u) && u->r_AliveState != AliveState.None) highest = id;
-            if (highest < _uMarkBefore) *mark = (uint)_uMarkBefore;
-            Note($"Unit table high-water mark {*mark} after the stage (was {_uMarkBefore}; highest slot in use {highest}) at tick {tick}");
+            Note($"Unit table high-water mark {*mark} at the end of the stage (highest slot in use {HighestSlotInUse()}) at tick {tick}");
         }
 
         private void CheckFailedKnightSpawns()

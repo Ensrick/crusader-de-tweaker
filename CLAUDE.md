@@ -258,13 +258,17 @@ runs on one client only when the local market spawns). `BedouinHealMultiplier = 
 - Self-test: `Tests/HeadlessSelfTest.Pools.cs` (`test_headless.ps1 -Only pools`). Durations there are counted on SE
   `GameTimeManagerAPI.OnTick`: SE's `CurrentGameTick` is `Director.getSimTickCount`, which keeps counting while the game
   skips ticks under load (no free render buffer).
-- Unit ids (2.11.18, GitLab #10 logs): SE `GetCurrentContextUnitId()` names a unit only inside that unit's own tick. The
-  units tick (0x182B00) uses the global as its loop counter up to the high-water mark (`GameUnitManager +0`), and the
-  projectile tick after it sees that end value; DLL_LoadSaveGame sets the mark to 10000 (0x7188B), one past the table,
-  so check `IsValidId` before any lookup (`StructureDamageMultiplierHandler.AttackerType`). `OnUnitCreate` Post fires
-  with `ReturnValue` 0 when the spawn failed (no free slot): every Post subscriber returns early on `unitId <= 0`.
+- Unit ids (2.11.18, GitLab #10 logs; mechanism corrected for #34 from the disassembly): SE `GetCurrentContextUnitId()`
+  names a unit only inside that unit's own tick. Each sim step calls the units tick (0x182B00) and then the projectile
+  tick (0x9F960; calls at 0xCE239 / 0xCE245). The units tick zeroes the high-water mark (`GameUnitManager +0`, 0x182C86),
+  sets it again to the highest slot in use + 1 in a pass over all 10000 slots (0x182CB0), and runs the context global
+  (0x9302C4) as its loop counter up to that mark, so the projectile tick runs with context id = mark. It is 10000 only
+  while slot 9999 is in use (a full unit table); DLL_LoadSaveGame's 10000 (0x7188B) is overwritten by the next units
+  tick. So check `IsValidId` before any lookup (`StructureDamageMultiplierHandler.AttackerType`). `OnUnitCreate` Post
+  fires with `ReturnValue` 0 when the spawn failed (no free slot): every Post subscriber returns early on `unitId <= 0`.
   Self-test: `Tests/HeadlessSelfTest.UnitIds.cs` (full run, after the limits stages; the plugin flag
-  `-cdt-selftest-only unitids` is not passed by the shared runner yet).
+  `-cdt-selftest-only unitids` is not passed by the shared runner yet); it sets the context id to 10000 itself inside a
+  projectile hit for its building damage check. Bookkeeping in `Tests/UnitIdsHits.cs`, on-load suite `UnitIdsHits`.
 - Tower engines (GitLab #10): the Mangonel / Ballista frame comes from the unit's step counter (+0x908, advanced with the
   "stepped" flag +0x6A8 in the units tick, 0x183D1A / 0x183D2F) and a shot fires only on a stepped tick (0x15534D,
   0x1627CF). The pools stage watches crewed engines on the ground and on Round Towers (`Tests/HeadlessSelfTest.Towers.cs`,
@@ -551,7 +555,7 @@ Enable debug: `BepInEx\config\BepInEx.cfg` → `LogLevels = ..., Debug`
 handlers only, make no game-API calls, and log PASS/FAIL to `BepInEx\LogOutput.log`. A regression in
 core logic shows up in the log immediately. Do not gate or remove it.
 
-Eleven suites run: **PropertyHandler**, **PropertyRegistry**, **EntityProcessor**, **CsvHelper**, **TemplateBaseline** (the one template write path: apply N times == once), **ConfigSync** (host config sync package), **TeamColors** (team colour parsing + palette restore-then-apply), **ApothecaryHealing** (section parsing, heal amount, footprint distance, healed types), **LobbyMaxCounts** (lobby MaxCount box input, synced string, overlay), **Economy** (GoodYieldMultiplier scaling, starting troops parsing and apply decision), **GameActionGate** (recruit gate: own hook and APIShared adapter decide the same, capability check on test doubles). Look for:
+Twelve suites run: **PropertyHandler**, **PropertyRegistry**, **EntityProcessor**, **CsvHelper**, **TemplateBaseline** (the one template write path: apply N times == once), **ConfigSync** (host config sync package), **TeamColors** (team colour parsing + palette restore-then-apply), **ApothecaryHealing** (section parsing, heal amount, footprint distance, healed types), **LobbyMaxCounts** (lobby MaxCount box input, synced string, overlay), **Economy** (GoodYieldMultiplier scaling, starting troops parsing and apply decision), **GameActionGate** (recruit gate: own hook and APIShared adapter decide the same, capability check on test doubles), **UnitIdsHits** (the unit id self-test stage's hit counting and verdicts, GitLab #34). Look for:
 ```
 === CORE LOGIC UNIT TEST SUITE ===
   [PASS] PropertyHandler: N test(s)
@@ -565,11 +569,15 @@ Eleven suites run: **PropertyHandler**, **PropertyRegistry**, **EntityProcessor*
   [PASS] LobbyMaxCounts: N test(s)
   [PASS] Economy: N test(s)
   [PASS] GameActionGate: N test(s)
-=== ALL 11 TEST SUITES PASSED ===
+  [PASS] UnitIdsHits: N test(s)
+=== ALL 12 TEST SUITES PASSED ===
 ```
 
 Test files: `Tests/CoreTestRunner.cs`, `Tests/PropertyHandlerTest.cs`, `Tests/PropertyRegistryTest.cs`,
-`Tests/EntityProcessorTest.cs`, `Tests/CsvHelperTest.cs`, `Tests/TemplateBaselineTest.cs`, `Tests/ConfigSyncTest.cs`, `Tests/TeamColorsTest.cs`, `Tests/ApothecaryHealingTest.cs`, `Tests/LobbyMaxCountsTest.cs`, `Tests/EconomyTest.cs`, `Tests/GameActionGateTest.cs`. (The former `UnitTagRegistry` suite was deleted with the tag system.)
+`Tests/EntityProcessorTest.cs`, `Tests/CsvHelperTest.cs`, `Tests/TemplateBaselineTest.cs`, `Tests/ConfigSyncTest.cs`, `Tests/TeamColorsTest.cs`, `Tests/ApothecaryHealingTest.cs`, `Tests/LobbyMaxCountsTest.cs`, `Tests/EconomyTest.cs`, `Tests/GameActionGateTest.cs`, `Tests/UnitIdsHitsTest.cs`.
+A suite whose code needs no game objects can run outside the game: load the built DLL with BepInEx.dll, set the static
+`Plugin.Logger` to a `ManualLogSource` and invoke the suite's `RunTests` by reflection (resolve the game's assemblies
+from `BepInEx\core`, `BepInEx\plugins\000shcdese` and `<game>_Data\Managed`; Windows PowerShell 5.1 / .NET Framework). (The former `UnitTagRegistry` suite was deleted with the tag system.)
 
 ---
 
@@ -686,5 +694,5 @@ and `info.json`**; packaging and ship preflight refuse a mismatch.
 3. **Three-tier config**: TOML → CSV matrices → BepInEx multipliers
 4. **CSV is the only damage tier**; rows = defenders, columns = attackers; `-1` = leave unchanged
 5. **Build**: `.\scripts\build.ps1` then `.\scripts\deploy.ps1`; **ship**: `.\scripts\ship.ps1`
-6. **Test**: Launch game, check `LogOutput.log` (the 10 test suites run on load)
+6. **Test**: Launch game, check `LogOutput.log` (the 12 test suites run on load)
 7. **AI dev comments** at top of every .cs file

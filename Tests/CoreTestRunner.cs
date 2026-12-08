@@ -17,6 +17,7 @@
 // - LobbyMaxCounts: lobby tab MaxCount values (box input, synced string, overlay on the file caps)
 // - Economy: GoodYieldMultiplier scaling + ["Skirmish Starting Troops"] parsing and apply decision
 // - GameActionGate: recruit gate on the own hook vs APIShared GameActionEvents (same decisions, capability check)
+// - UnitIdsHits: the unit id self-test stage's hit bookkeeping and verdicts (GitLab #34)
 //
 // IMPORTANT FOR AI AGENTS:
 // - Tests use BepInEx logger for output (visible in LogOutput.log)
@@ -61,7 +62,8 @@ namespace CrusaderDETweaker.Tests
                     RunSuite("ApothecaryHealing", ApothecaryHealingTest.RunTests),
                     RunSuite("LobbyMaxCounts", LobbyMaxCountsTest.RunTests),
                     RunSuite("Economy", EconomyTest.RunTests),
-                    RunSuite("GameActionGate", GameActionGateTest.RunTests)
+                    RunSuite("GameActionGate", GameActionGateTest.RunTests),
+                    RunSuite("UnitIdsHits", UnitIdsHitsTest.RunTests)
                 };
             }
             finally
