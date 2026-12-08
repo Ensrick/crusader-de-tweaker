@@ -1,3 +1,11 @@
+2.12.1 - Self-test: the unit 10000 checks count the hits after their own spawns (GitLab #34) (2026-12-08):
+
+       - No change to what the mod does in a game (test code only; simulation version stays 4).
+       - Fix (self-test, GitLab #34): the three unit id checks of 2.11.18 always skipped. The stage read the unit table's high-water mark before its Archer and Pikeman spawns and then waited for a value that the game sets again every tick. It now counts only the projectile hits after its own spawns and records each hit's context id, high-water mark, shooter and highest slot in use (`Tests/UnitIdsHits.cs`).
+       - Correction to 2.11.18: loading a save does not leave unit 10000 behind, and the number of units does matter. The game's units tick (RVA 0x182B00) clears the high-water mark and sets it again to the highest unit slot in use + 1 every tick (0x182C86 / 0x182CB0), so the 10000 that DLL_LoadSaveGame writes (0x7188B) is gone at the next tick. The projectile tick runs with that mark as its "current unit" id, so the id is 10000 only while unit slot 9999 is in use (a full unit table). The 2.11.18 guard (`IsValidId` before the lookup) is unchanged and still needed.
+       - The stage now checks: (1) the context id in the projectile tick is the high-water mark, not the shooter; (2) a 10000 written between two ticks never reaches the projectile tick; (3) structure damage with the context id set to 10000 inside a projectile hit reaches the handler (`[DBG-BldgDmg-4] attackingUnitId=10000`) and makes no Script Extender lookup of unit 10000. Check 3 sets the Demolisher building damage multiplier and debug logging in memory for that one call only (config autosave off) and restores them.
+       - New on-load suite `UnitIdsHits` (13 suites with 2.12.0's `UnitPatch`): it replays the hits of the 2026-12-07 rig run and shows that the 2.11.18 counting found none of them.
+
 2.12.0 - Structure damage, running and siege stone damage per unit (GitHub PR 7 by CrynCara) (2026-12-07):
 
        - Units file `BuildingDamage`, `FortificationDamage`, `WallDamage` per attacking unit (GitLab #21).
