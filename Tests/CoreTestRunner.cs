@@ -17,6 +17,7 @@
 // - LobbyMaxCounts: lobby tab MaxCount values (box input, synced string, overlay on the file caps)
 // - Economy: GoodYieldMultiplier scaling + ["Skirmish Starting Troops"] parsing and apply decision
 // - GameActionGate: recruit gate on the own hook vs APIShared GameActionEvents (same decisions, capability check)
+// - UnitPatch: structure damage sites, Running table words and own run values, siege cells, stub tails (PR 7)
 // - UnitIdsHits: the unit id self-test stage's hit bookkeeping and verdicts (GitLab #34)
 //
 // IMPORTANT FOR AI AGENTS:
@@ -63,6 +64,7 @@ namespace CrusaderDETweaker.Tests
                     RunSuite("LobbyMaxCounts", LobbyMaxCountsTest.RunTests),
                     RunSuite("Economy", EconomyTest.RunTests),
                     RunSuite("GameActionGate", GameActionGateTest.RunTests),
+                    RunSuite("UnitPatch", UnitPatchTest.RunTests),
                     RunSuite("UnitIdsHits", UnitIdsHitsTest.RunTests)
                 };
             }
