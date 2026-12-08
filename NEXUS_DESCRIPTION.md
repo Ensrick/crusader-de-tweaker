@@ -1,4 +1,4 @@
-Version 2.12.0
+Version 2.12.1
 
 Updated for SHC DE v2.8.2 and Script Extender 2.14.0 or newer!
 
@@ -13,7 +13,7 @@ Updated for SHC DE v2.8.2 and Script Extender 2.14.0 or newer!
 
 [b]2.11.18: no more Script Extender error lines for unit 10000 and unit 0[/b]
 [list]
-[*][b]Fix: after loading a save, every rock or fire that hit a building wrote two Script Extender error lines[/b] to the log (GitLab #10 logs: "unit index out of range [10000/9999]"). The damage itself was never changed.
+[*][b]Fix: when the last unit slot of the map was taken, every rock or fire that hit a building wrote two Script Extender error lines[/b] to the log (GitLab #10 logs: "unit index out of range [10000/9999]"). The damage itself was never changed.
 [*][b]Fix: when every unit slot was taken, each Knight the game could not spawn wrote two Script Extender error lines[/b] ("[0/9999]", "Could not find unit by id: 0").
 [*]The missing firing and reloading animations of tower Ballistas and Mangonels at about 8000 units (GitLab #10) are not fixed yet.
 [/list]
