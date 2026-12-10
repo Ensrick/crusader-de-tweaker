@@ -148,6 +148,9 @@ Contributions are welcome!
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed contribution guidelines, architecture overview, and development workflow.
 
+Unit tests (no game needed, run by GitLab CI on every push): `dotnet test Tests/CrusaderDETweaker.UnitTests`. See
+[Tests/CrusaderDETweaker.UnitTests/README.md](Tests/CrusaderDETweaker.UnitTests/README.md).
+
 ## Authors and Acknowledgments
 - **Ensrick** – Creator of this mod.  
 - **Rawra** – Created the Stronghold Crusader DE Script Extender API used by this mod.

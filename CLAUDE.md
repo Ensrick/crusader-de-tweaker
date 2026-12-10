@@ -91,6 +91,7 @@ Config/
     └── Structures/Properties/
 Data/                        # UnitCategories, StructureCategories, StructureTypeHelpers, ProjectileType
 Tests/                       # CoreTestRunner + PropertyHandler/PropertyRegistry/EntityProcessor/CsvHelper/TemplateBaseline/ConfigSync suites
+└── CrusaderDETweaker.UnitTests/  # xunit (net9.0), game-independent files linked in, GitLab CI; not part of the plugin
 Override/                    # Shipped plugin-folder assets (SE mod-menu sprite, lobby tab XAML)
 workshop/                    # Steam Workshop preview + description (ship.ps1 workshop stage)
 scripts/                     # build / deploy / package_release / ship (see scripts/README.md)
@@ -635,6 +636,18 @@ Test files: `Tests/CoreTestRunner.cs`, `Tests/PropertyHandlerTest.cs`, `Tests/Pr
 A suite whose code needs no game objects can run outside the game: load the built DLL with BepInEx.dll, set the static
 `Plugin.Logger` to a `ManualLogSource` and invoke the suite's `RunTests` by reflection (resolve the game's assemblies
 from `BepInEx\core`, `BepInEx\plugins\000shcdese` and `<game>_Data\Managed`; Windows PowerShell 5.1 / .NET Framework). (The former `UnitTagRegistry` suite was deleted with the tag system.)
+
+### Unit tests without the game (xunit, CI)
+
+`dotnet test Tests/CrusaderDETweaker.UnitTests` (.NET 9 SDK; GitLab CI `.gitlab-ci.yml` runs it on every push and merge
+request). The project compiles game-independent plugin files directly (linked `<Compile Include="..\..\x.cs" />`, never
+copied) plus test-only stand-ins for `Plugin.Logger` and `BepInEx.Paths` only, and runs the six on-load suites that need
+no game objects. Rules:
+- A file you link must be in `CrusaderDETweaker.csproj` (`LinkedSourcesTests` checks) and must not need a game, Unity or
+  Script Extender type. Never add such a type to `Stubs/`; move the pure function into its own file instead.
+- New pure logic: put it in a file without game types and add tests there. The refactor candidates (pure functions
+  still inside game-typed files) are listed in `Tests/CrusaderDETweaker.UnitTests/README.md`.
+- Adding a plugin file to the test project changes no plugin byte; the test project is never part of a package.
 
 ---
 
