@@ -56,23 +56,24 @@ namespace CrusaderDETweaker.UnitTests
         public static IEnumerable<object[]> RawValues() => new[]
         {
             // Tomlyn gives integers as long and floats as double.
-            new object[] { -1L, true },
-            new object[] { -1.0, true },
-            new object[] { -1, true },
-            new object[] { -1f, true },
-            new object[] { -2L, false },
-            new object[] { -0.999, false },
-            new object[] { 0L, false },
-            new object[] { "-1", false },
-            new object[] { (short)-1, false },
-            new object[] { true, false },
+            new object[] { "long", -1L, true },
+            new object[] { "double", -1.0, true },
+            new object[] { "int", -1, true },
+            new object[] { "float", -1f, true },
+            new object[] { "long", -2L, false },
+            new object[] { "double", -0.999, false },
+            new object[] { "long", 0L, false },
+            new object[] { "string", "-1", false },
+            new object[] { "short", (short)-1, false },
+            new object[] { "bool", true, false },
         };
 
         [Theory]
         [MemberData(nameof(RawValues))]
-        public void Sentinel_is_matched_on_the_raw_toml_value(object raw, bool isSentinel)
+        public void Sentinel_is_matched_on_the_raw_toml_value(string rawType, object raw, bool isSentinel)
         {
             Assert.Equal(isSentinel, NoOpSentinel.IsRawSentinel(raw));
+            Assert.Equal(rawType, raw is string ? "string" : raw.GetType() == typeof(long) ? "long" : raw.GetType() == typeof(int) ? "int" : raw.GetType() == typeof(short) ? "short" : raw.GetType() == typeof(float) ? "float" : raw.GetType() == typeof(double) ? "double" : "bool");
         }
 
         [Fact]
