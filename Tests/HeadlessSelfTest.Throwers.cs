@@ -7,18 +7,24 @@
 //          engage), before the engine phases.
 //
 // WHAT IT DOES (editor map; player 1 owns the shooter, player 2 the target; one map row per phase so fire left on the
-// ground by an earlier phase cannot touch a later target):
+// ground by an earlier phase cannot touch a later target; rows are picked from the map: flat, the same tile flags as the
+// shooter's tile and no building for 2 tiles beyond the farthest rung, 3 tiles wide, because the throw state checks line of
+// sight over the terrain (RVA 0xA06F0); in run-20261210-142854 every Slinger on rows 352-344 reached its throw state and
+// never threw):
 //   For each phase the setting is applied through the Units-file path (UnitRanges.ApplyAttackRange / ApplyEngageRange),
 //   or, for the "2.12.1 code" phases, the way 2.12.1 applied AttackRange (the Script Extender's AttackRange plus
 //   EngageDistancePatch's engage scaling, no aim-range code). At each rung (distances in ThrLadder*, from 4 tiles above
 //   the setting down) a fresh idle shooter and a pinned enemy Pikeman; up to ThrRungTicks per rung. Measured every frame:
-//   aim starts (the shooter's state +0x918 becoming 4, the aim state whose range check the fix rewrites), the states seen,
-//   tiles moved, and new projectiles fired by the shooter. The first rung with a throw is the first-throw distance; then up
-//   to ThrDamageTicks for damage on that target. A rung with ThrStuckAims or more aim starts and no throw is the reported
-//   "bug out and tweak" (acquired, dropped by the aim state, acquired again).
-//   Checks: the game-range controls, the fixed phases' first-throw distance (min(EngageRange, AttackRange)), the damage
-//   of that throw, no oscillating rung in the fixed phases, and the clamp of an AttackRange above 127 (Fire Thrower).
-//   The 2.12.1-code phases are notes (the before measurement).
+//   aim starts (the shooter's state +0x918 becoming 4, the aim state whose range check the fix rewrites), throw-state
+//   entries (6), the states seen, tiles moved, a trace of state changes (ticks into the rung: state / target unit +0x99C /
+//   target kind +0x9F4 / tile x), and new projectiles fired by the shooter. Counting starts ThrSettleTicks after the spawn
+//   (a new unit can show its slot's old state for a tick). The first rung with a throw gives the first throw; its distance
+//   is the shooter-target distance when the projectile appears. Then up to ThrDamageTicks for damage on that target (a
+//   note: pots and stones scatter). A rung with ThrStuckAims or more aim starts and no throw is the reported "bug out and
+//   tweak" (acquired, dropped by the aim state, acquired again).
+//   Checks: the game-range controls, the fixed phases' first-throw distance (min(EngageRange, AttackRange)), no
+//   oscillating rung in the fixed phases, and the clamp of an AttackRange above 127 (Fire Thrower). The 2.12.1-code phases
+//   are notes (the before measurement).
 //
 // IMPORTANT FOR AI AGENTS:
 // - Game record offsets as in HeadlessSelfTest.Engines.cs (GU16 = game offset of the unit record); BeginEngines has
@@ -38,8 +44,8 @@ namespace CrusaderDETweaker.Tests
 {
     internal sealed partial class HeadlessSelfTest
     {
-        private const int ThrX = 340, ThrY0 = 388, ThrRowStep = 4, ThrRungTicks = 400, ThrDamageTicks = 300, ThrStuckAims = 2;
-        private const int ThrAimState = 4;
+        private const int ThrX = 340, ThrY0 = 388, ThrYMin = 240, ThrRowStep = 4, ThrRungTicks = 400, ThrDamageTicks = 600, ThrStuckAims = 2;
+        private const int ThrAimState = 4, ThrThrowState = 6, ThrSettleTicks = 3, ThrTraceMax = 18;
         // Raised AttackRange (about twice the game's 11 / 22) and the Fire Thrower's EngageRange below and above it.
         internal const int ThrRaised = 22, SlingRaised = 34, ThrEngageLow = 16, ThrEngageHigh = 30, ThrClampAsked = 200;
         // Every expected first-throw distance and the tile above it are rungs.
@@ -54,7 +60,7 @@ namespace CrusaderDETweaker.Tests
             internal bool OldCode;               // 2.12.1: Script Extender AttackRange + engage scaling only
             internal int[] Ladder;
             internal int Expected;               // first-throw rung (0 for the 2.12.1-code phases: notes)
-            internal int Row, HitAt = -1, ShotTick, MaxAimsNoThrow, AimsTotal;
+            internal int Row, HitAt = -1, ShotTick, MaxAimsNoThrow, AimsTotal, HitMoved;
             internal bool Damaged, Skipped;
             internal double ShotDistance;
             internal string Setting = "", Detail = "not run";
@@ -64,8 +70,10 @@ namespace CrusaderDETweaker.Tests
         private List<ThrPhase> _thr;
         private bool _thrActive;
         private int _tIdx = -1, _tRung, _tShooter, _tTarget, _tTargetHp, _tRungTick, _tStartX, _tStartY, _tLastX, _tLastY;
-        private int _tAims, _tSteps, _tMoved, _tPrevState = int.MinValue;
+        private int _tAims, _tThrowStates, _tSteps, _tMoved, _tPrevState = int.MinValue;
+        private bool _tSettled;
         private readonly SortedSet<int> _tStates = new SortedSet<int>();
+        private readonly List<string> _tTrace = new List<string>();
         private string _tClamp;
         private bool _tClampOk;
 
@@ -96,6 +104,7 @@ namespace CrusaderDETweaker.Tests
             AddThr(sling, SlingRaised, 0, false, ThrLadder22);
             if (!UnitRanges.SupportsEngage(amb))
                 Note("Bedouin Ambusher: no EngageRange phases (EngageRange is not a setting for it: no engage constant found in its update), only AttackRange");
+            AssignThrowerRows();
             _tIdx = -1;
             NextThrPhase(now);
         }
@@ -108,6 +117,43 @@ namespace CrusaderDETweaker.Tests
                 : $"AttackRange {(attack > 0 ? attack.ToString() : "-1")} / EngageRange {(engage > 0 ? engage.ToString() : "-1")}{(oldCode ? ", 2.12.1 code" : "")}");
             _thr.Add(new ThrPhase { Name = name, Unit = unit, Game = game, Attack = attack, Engage = engage, OldCode = oldCode, Ladder = ladder,
                                     Expected = expected, Row = ThrY0 - ThrRowStep * _thr.Count });
+        }
+
+        /// <summary>One clear, flat map row per phase (see the header); rows a phase cannot use are noted with the first reason.</summary>
+        private void AssignThrowerRows()
+        {
+            int span = _thr.Max(p => p.Ladder[0]) + 2;
+            var rows = new List<int>();
+            var rejected = new List<string>();
+            int last = int.MaxValue;
+            for (int y = ThrY0; y >= ThrYMin && rows.Count < _thr.Count; y--)
+            {
+                if (last - y < ThrRowStep) continue;
+                string why = ThrowerRowProblem(y, span);
+                if (why == null) { rows.Add(y); last = y; }
+                else if (rejected.Count < 10) rejected.Add($"{y}: {why}");
+            }
+            for (int i = 0; i < _thr.Count && i < rows.Count; i++) _thr[i].Row = rows[i];
+            Note($"Thrower rows (x {ThrX} to {ThrX + span}, flat, shooter-tile flags, no building): {string.Join(", ", rows)}" +
+                 (rows.Count < _thr.Count ? $"; only {rows.Count} found, the other phases keep rows {string.Join(", ", _thr.Skip(rows.Count).Select(p => p.Row))}" : "") +
+                 $"; first rows passed over: {string.Join("; ", rejected)}");
+        }
+
+        private static string ThrowerRowProblem(int y, int span)
+        {
+            var tiles = GameTileManagerAPI.Instance;
+            int id0 = tiles.GetTileId(ThrX, y);
+            byte h0 = tiles.GetTileHeight(id0);
+            TilePropertyFlag f0 = tiles.GetTilePropertyFlag(id0);
+            for (int dy = -1; dy <= 1; dy++)
+                for (int x = ThrX - 1; x <= ThrX + span; x++)
+                {
+                    int id = tiles.GetTileId(x, y + dy);
+                    if (tiles.GetTileHeight(id) != h0) return $"height {tiles.GetTileHeight(id)} at {x},{y + dy} (shooter tile {h0})";
+                    if (tiles.GetTilePropertyFlag(id) != f0) return $"tile flags 0x{(uint)tiles.GetTilePropertyFlag(id):X} at {x},{y + dy} (shooter tile 0x{(uint)f0:X})";
+                    if (tiles.GetTileBuildingId(id) != 0) return $"building {tiles.GetTileBuildingId(id)} at {x},{y + dy}";
+                }
+            return null;
         }
 
         private void ResetThrowerRanges()
@@ -169,9 +215,12 @@ namespace CrusaderDETweaker.Tests
             _tTargetHp = units.GetCurrentHealth(_tTarget);
             var at = units.GetCurrentLocalTilePosition(_tShooter);
             _tStartX = _tLastX = at.X; _tStartY = _tLastY = at.Y;
-            _tAims = _tSteps = _tMoved = 0;
+            _tAims = _tThrowStates = _tSteps = _tMoved = 0;
             _tPrevState = int.MinValue;
+            _tSettled = false;
             _tStates.Clear();
+            _tTrace.Clear();
+            _tTrace.Add($"ids {_tShooter}->{_tTarget} spawn x{at.X} s{GU16(_tShooter, 0x918)}");
             _tRungTick = global::Director.instance.getSimTickCount();
             SnapshotProjectiles();
         }
@@ -184,11 +233,25 @@ namespace CrusaderDETweaker.Tests
             var p = _thr[_tIdx];
             int tick = global::Director.instance.getSimTickCount();
             int state = GU16(_tShooter, 0x918);
-            if (state != _tPrevState) { if (state == ThrAimState) _tAims++; _tPrevState = state; _tStates.Add(state); }
             var s = units.GetCurrentLocalTilePosition(_tShooter);
+            int d = p.Ladder[_tRung];
+            if (!_tSettled)
+            {
+                // A new unit can show its slot's old state and position for a tick: count from ThrSettleTicks on.
+                if (tick - _tRungTick < ThrSettleTicks) return false;
+                _tSettled = true;
+                _tStartX = _tLastX = s.X; _tStartY = _tLastY = s.Y;
+            }
+            if (state != _tPrevState)
+            {
+                if (state == ThrAimState) _tAims++;
+                if (state == ThrThrowState) _tThrowStates++;
+                _tPrevState = state;
+                _tStates.Add(state);
+                if (_tTrace.Count < ThrTraceMax) _tTrace.Add($"t{tick - _tRungTick}:s{state}/u{GU16(_tShooter, 0x99C)}/k{GU16(_tShooter, 0x9F4)}/x{s.X}");
+            }
             if (s.X != _tLastX || s.Y != _tLastY) { _tSteps++; _tLastX = s.X; _tLastY = s.Y; }
             _tMoved = Math.Max(_tMoved, Math.Max(Math.Abs(s.X - _tStartX), Math.Abs(s.Y - _tStartY)));
-            int d = p.Ladder[_tRung];
 
             if (p.HitAt < 0)
             {
@@ -198,18 +261,19 @@ namespace CrusaderDETweaker.Tests
                 {
                     var t = units.GetCurrentLocalTilePosition(_tTarget);
                     p.HitAt = d;
+                    p.HitMoved = _tMoved;
                     p.ShotTick = tick;
                     p.ShotDistance = Math.Sqrt((double)(t.X - s.X) * (t.X - s.X) + (double)(t.Y - s.Y) * (t.Y - s.Y));
                     p.AimsTotal += _tAims;
-                    p.Rungs.Add($"{d}: threw after {tick - _tRungTick} ticks, {_tAims} aim start(s), moved {_tMoved} tile(s), {p.ShotDistance:0.#} tiles apart at the throw");
-                    p.Detail = $"first throw with the target placed {d} tiles away";
+                    p.Rungs.Add($"{d}: threw after {tick - _tRungTick} ticks, {_tAims} aim start(s), moved {_tMoved} tile(s), {p.ShotDistance:0.#} tiles apart at the throw; trace {string.Join(" ", _tTrace)}");
+                    p.Detail = $"first throw {p.ShotDistance:0.#} tiles from the target (placed {d} tiles away{(_tMoved > 0 ? $", the shooter moved {_tMoved} tile(s)" : "")})";
                     return false;
                 }
                 if (tick - _tRungTick < ThrRungTicks) return false;
                 p.AimsTotal += _tAims;
                 p.MaxAimsNoThrow = Math.Max(p.MaxAimsNoThrow, _tAims);
                 p.Rungs.Add($"{d}: no throw in {ThrRungTicks} ticks, {_tAims} aim start(s){(_tAims >= ThrStuckAims ? " (OSCILLATES: aims and drops the target)" : "")}, " +
-                            $"{_tSteps} step(s), moved {_tMoved} tile(s), states seen {string.Join("/", _tStates)}");
+                            $"{_tThrowStates} throw-state entries, {_tSteps} step(s), moved {_tMoved} tile(s), states seen {string.Join("/", _tStates)}; trace {string.Join(" ", _tTrace)}");
                 CleanThrRung();
                 if (++_tRung >= p.Ladder.Length)
                 {
@@ -251,16 +315,18 @@ namespace CrusaderDETweaker.Tests
                 string rungs = string.Join("; ", p.Rungs);
                 if (p.OldCode)
                 {
-                    Note($"Before the fix ({p.Name}): {(p.HitAt > 0 ? $"first throw at {p.HitAt} tiles" : "no throw")}; most aim starts in a rung without a throw: {p.MaxAimsNoThrow}; {rungs}");
+                    Note($"Before the fix ({p.Name}): {(p.HitAt > 0 ? $"first throw {p.ShotDistance:0.#} tiles from the target (placed {p.HitAt})" : "no throw")}; most aim starts in a rung without a throw: {p.MaxAimsNoThrow}; {rungs}");
                     continue;
                 }
-                Check($"{p.Name}: first throw at {p.Expected} tiles", p.HitAt == p.Expected, $"{p.Detail}; {rungs}");
-                Check($"{p.Name}: the throw from {p.HitAt} tiles damages the target", p.HitAt > 0 && p.Damaged, p.Detail);
+                // Judged on the distance when the projectile appears (a unit may step a tile before it throws).
+                Check($"{p.Name}: first throw from {p.Expected} tiles", p.HitAt > 0 && Math.Abs(p.ShotDistance - p.Expected) < 0.5 && p.HitAt >= p.Expected,
+                      $"{p.Detail}; {rungs}");
+                Note($"{p.Name}: {(p.HitAt <= 0 ? "no throw" : p.Damaged ? "the first throw damaged the target" : $"the first throw did not damage the target within {ThrDamageTicks} ticks (pots and stones scatter)")}");
                 Check($"{p.Name}: no rung where it aims {ThrStuckAims} or more times without throwing", p.MaxAimsNoThrow < ThrStuckAims,
                       $"most aim starts in a rung without a throw: {p.MaxAimsNoThrow}; {rungs}");
             }
             Check($"Fire Thrower AttackRange {ThrClampAsked} is lowered to {EngineRangePatch.MaxTiles} in the Script Extender and in its aim range code", _tClampOk, _tClamp);
-            Note("Thrower first-throw distances (tiles): " + string.Join("; ", _thr.Select(p => $"{p.Name}: {(p.Skipped ? "not run" : p.HitAt > 0 ? p.HitAt + (p.Damaged ? "" : " (no damage)") : "no throw")}" +
+            Note("Thrower first-throw distances (tiles): " + string.Join("; ", _thr.Select(p => $"{p.Name}: {(p.Skipped ? "not run" : p.HitAt > 0 ? $"{p.ShotDistance:0.#}" + (p.HitMoved > 0 ? $" (placed {p.HitAt}, moved {p.HitMoved})" : "") + (p.Damaged ? ", hit" : ", no hit") : "no throw")}" +
                                                                                                        (p.MaxAimsNoThrow > 0 ? $" [up to {p.MaxAimsNoThrow} aim starts without a throw in one rung]" : ""))));
         }
 
