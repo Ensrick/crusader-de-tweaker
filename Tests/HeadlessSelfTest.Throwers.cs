@@ -28,7 +28,7 @@
 //   Checks: the game-range controls, the fixed phases' first-throw distance (min(EngageRange, AttackRange)), no rung
 //   with ThrStuckAims dropped aims in the fixed phases, and the clamp of an AttackRange above 127 (Fire Thrower). A unit
 //   that does not throw in its game-range phase (the Slinger in run-20261210-152341: the throw state ends without a
-//   projectile at every distance, with the Tweaker's values equal to the game's) is judged on the first rung with a
+//   projectile at every distance, with the Tweaker's values equal to the game's; GitLab #37) is judged on the first rung with a
 //   completed aim instead, and the throw check is a SKIP note. The 2.12.1-code phases are notes (the before measurement).
 //
 // IMPORTANT FOR AI AGENTS:
