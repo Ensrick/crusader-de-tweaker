@@ -19,7 +19,7 @@
 //   tiles), then a pinned enemy Pikeman; up to ThrRungTicks per rung. Measured every frame:
 //   aim starts (the shooter's state +0x918 becoming 4, the aim state whose range check the fix rewrites), throw-state
 //   entries (6), the states seen, tiles moved, a trace of state changes (ticks into the rung: state / target unit +0x99C /
-//   target kind +0x9F4 / tile x), and new projectiles fired by the shooter. The first rung with a throw gives the first throw; its distance
+//   target kind +0x9F4 / tile x / nearest-enemy distance +0x8FE in world units), and new projectiles fired by the shooter. The first rung with a throw gives the first throw; its distance
 //   is the shooter-target distance when the projectile appears. Then up to ThrDamageTicks for damage on that target (a
 //   note: pots and stones scatter). An aim dropped is state 4 -> 0 (the aim's range check failed); a rung with
 //   ThrStuckAims or more is the reported "bug out and tweak" (acquired, dropped by the aim state, acquired again). An aim
@@ -29,7 +29,9 @@
 //   with ThrStuckAims dropped aims in the fixed phases, and the clamp of an AttackRange above 127 (Fire Thrower). A unit
 //   that does not throw in its game-range phase (the Slinger in run-20261210-152341: the throw state ends without a
 //   projectile at every distance, with the Tweaker's values equal to the game's; GitLab #37) is judged on the first rung with a
-//   completed aim instead, and the throw check is a SKIP note. The 2.12.1-code phases are notes (the before measurement).
+//   completed aim instead, and the throw check is a SKIP note. With EngageRange below AttackRange (Fire Thrower 22 / 16)
+//   the first throw is a note, not a check: it came at 16 tiles in two runs and at 21 in two others (GitLab #38). The
+//   2.12.1-code phases are notes (the before measurement).
 //
 // IMPORTANT FOR AI AGENTS:
 // - Game record offsets as in HeadlessSelfTest.Engines.cs (GU16 = game offset of the unit record); BeginEngines has
@@ -273,7 +275,7 @@ namespace CrusaderDETweaker.Tests
                 if (_tPrevState == ThrAimState && state == ThrAimState + 1 && p.AimDoneAt < 0) p.AimDoneAt = d;
                 _tPrevState = state;
                 _tStates.Add(state);
-                if (_tTrace.Count < ThrTraceMax) _tTrace.Add($"t{tick - _tRungTick}:s{state}/u{GU16(_tShooter, 0x99C)}/k{GU16(_tShooter, 0x9F4)}/x{s.X}");
+                if (_tTrace.Count < ThrTraceMax) _tTrace.Add($"t{tick - _tRungTick}:s{state}/u{GU16(_tShooter, 0x99C)}/k{GU16(_tShooter, 0x9F4)}/x{s.X}/n{GU16(_tShooter, 0x8FE)}");
             }
             // Throw state: animation index +0x908, frame +0x6A0, frame-advanced flag +0x6A8, pose +0x9E2.
             if (state == ThrThrowState && _tS6.Count < 10)
@@ -359,6 +361,9 @@ namespace CrusaderDETweaker.Tests
                     Check($"{p.Name}: the aim is completed (state 4 -> 5) first at {p.Expected} tiles", p.AimDoneAt == p.Expected,
                           $"first rung with a completed aim: {(p.AimDoneAt > 0 ? p.AimDoneAt.ToString() : "none")}; {rungs}");
                 }
+                else if (p.Engage > 0 && p.Attack > 0 && p.Engage < p.Attack)
+                    // EngageRange below AttackRange: in 2 of 4 runs the first throw came at 21 instead of 16 tiles (GitLab #38).
+                    Note($"MEASURED (not checked, GitLab #38) {p.Name}: first throw {(p.HitAt > 0 ? $"{p.ShotDistance:0.#} tiles" : "none")} (EngageRange {p.Engage}); {p.Detail}; {rungs}");
                 else
                     // Judged on the distance when the projectile appears (a unit may step a tile before it throws).
                     Check($"{p.Name}: first throw from {p.Expected} tiles", p.HitAt > 0 && Math.Abs(p.ShotDistance - p.Expected) < 0.5 && p.HitAt >= p.Expected,
