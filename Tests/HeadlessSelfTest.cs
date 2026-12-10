@@ -42,6 +42,8 @@
 //   5b. Siege engines (Tests/HeadlessSelfTest.Engines.cs, GitHub #5): first-shot distance of the five engines with the
 //      game range, a raised AttackRange (2.10.0 code and EngineRangePatch) and a lowered Catapult one; then a Crossbowman
 //      with EngageRange below AttackRange. "-cdt-selftest-only engines" (test_headless.ps1 -Only engines) runs only this.
+//      It starts with the thrower aim ranges (Tests/HeadlessSelfTest.Throwers.cs, 2.12.2): Fire Thrower, Bedouin Ambusher and
+//      Slinger first throw with the game range, a raised AttackRange (2.12.1 code and the fix) and EngageRange.
 //   5c. Engineer walk speed (Tests/HeadlessSelfTest.EngineerSpeed.cs, Nexus report 2026-11-06): runs only with
 //      "-cdt-selftest-only speed" (test_headless.ps1 -Only speed).
 //   5d. Recruit gate on its two GameAction paths (Tests/HeadlessSelfTest.Recruit.cs, 2.11.12, GitLab #17): runs only with

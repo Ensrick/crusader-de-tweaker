@@ -258,6 +258,7 @@
     <Compile Include="Tests\HeadlessSelfTestLimits.cs" />
     <Compile Include="Tests\HeadlessSelfTest.Pools.cs" />
     <Compile Include="Tests\HeadlessSelfTest.Engines.cs" />
+    <Compile Include="Tests\HeadlessSelfTest.Throwers.cs" />
     <Compile Include="Tests\HeadlessSelfTest.EngineerSpeed.cs" />
     <Compile Include="Tests\HeadlessSelfTest.Recruit.cs" />
     <Compile Include="Tests\HeadlessSelfTest.UnitIds.cs" />

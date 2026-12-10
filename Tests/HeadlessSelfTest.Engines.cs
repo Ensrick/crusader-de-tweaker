@@ -3,7 +3,8 @@
 // PURPOSE: Self-test stage for GitHub #5: how far each siege engine fires with the game's range, with a raised
 //          AttackRange and (Catapult) a lowered one, under the 2.10.0 code (Script Extender AttackRange only) and under
 //          EngineRangePatch; and what a Crossbowman does when its EngageRange is below its AttackRange. Runs after the
-//          range stage, or alone with "-cdt-selftest-only engines" (test_headless.ps1 -Only engines).
+//          range stage, or alone with "-cdt-selftest-only engines" (test_headless.ps1 -Only engines). Starts with the
+//          thrower aim range part (2.12.2, HeadlessSelfTest.Throwers.cs), also with "-cdt-selftest-only engage".
 //
 // WHAT IT DOES (editor map; player 1 owns the shooter, player 2 the target; in the full run it waits EngSettleTicks
 // after the range stage first):
@@ -186,6 +187,12 @@ namespace CrusaderDETweaker.Tests
                     Unit = s.Unit, Game = UnitRanges.GameAttackTiles(s.Unit), Attack = s.Attack, Engage = s.Engage, NewCode = true, EngagePhase = true, Ladder = EngageLadder,
                 });
             _eIdx = -1;
+            StartThrowers(now);   // the thrower aim ranges first (2.12.2, HeadlessSelfTest.Throwers.cs); then EnginesTick goes on
+        }
+
+        /// <summary>After the thrower part: the engage phases only (-Only engage), or the Crossbowman part and then the engines.</summary>
+        private void AfterThrowers(float now)
+        {
             if (_only == "engage") { NextEnginePhase(now); return; }   // the engage phases only (test_headless.ps1 -Only engage)
             StartXbowPhases(now);   // the Crossbowman part first: its control shot proves the map row engages at all
         }
@@ -276,6 +283,12 @@ namespace CrusaderDETweaker.Tests
             if (!_eBegun)
             {
                 if (global::Director.instance.getSimTickCount() >= _eBeginTick) BeginEngines(now);
+                return false;
+            }
+            if (_thrActive)
+            {
+                ThrowersTick(now);
+                if (!_thrActive) AfterThrowers(now);
                 return false;
             }
             if (_eXbow)
@@ -557,6 +570,7 @@ namespace CrusaderDETweaker.Tests
 
         private string EnginesProgress()
         {
+            if (_thrActive) return ThrowersProgress();
             if (_eXbow) return $"Crossbowman phase {_xIdx}, rung {_xRung}, shooter {Pos(_xShooter)}, target {Pos(_xTarget)}";
             if (_eng == null || _eIdx < 0 || _eIdx >= _eng.Count) return "engines not started";
             return $"engine phase '{_eng[_eIdx].Name}', step {_eStep}, rung {(_eRung >= 0 && _eRung < _eng[_eIdx].Ladder.Length ? _eng[_eIdx].Ladder[_eRung] : -1)}, engine {Pos(_eEngine)} state {GU16(_eEngine, 0x918)} crew {GU16(_eEngine, 0xA0C)} target kind {GU16(_eEngine, 0x9F4)}";

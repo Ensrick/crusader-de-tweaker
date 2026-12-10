@@ -6,7 +6,10 @@
 //                                  for supported ballistic projectiles. With EngageRange -1 it also moves the idle
 //                                  engage distance in proportion (EngageDistancePatch), so a longer AttackRange makes
 //                                  idle units start shooting farther away.
-//                                  Siege engines also need their own range check rewritten (EngineRangePatch, GitHub #5).
+//                                  Siege engines also need their own range check rewritten (EngineRangePatch, GitHub #5),
+//                                  and so do the Slinger, Fire Thrower and Bedouin Ambusher (their aim state, 2.12.2):
+//                                  for those three the value is at most 127 (or their game range when the check is not
+//                                  found), because a target beyond it is acquired and dropped over and over.
 //   - EngageRange  (map tiles)  -> EngageDistancePatch: the distance at which idle ranged units notice an enemy,
 //                                  written into the game's own constants. NOT SE's SetEngageRange: that hook misses
 //                                  the idle state (units kept waking at 50 tiles) and crashes the Crossbowman and
@@ -70,6 +73,18 @@ namespace CrusaderDETweaker.Config.Toml.Units.Properties
         internal static void ApplyAttackRange(string property, eChimps unit, int value)
         {
             int tiles = ClampWithWarning(property, unit, value, MaxStoredValue);
+            // Slinger, Fire Thrower, Bedouin Ambusher (2.12.2): their aim state checks the range in their own code, at most
+            // 127 tiles. A target farther than that check is acquired, dropped and acquired again (the unit twitches and
+            // never throws), so the Script Extender's value never goes above what the code can hold.
+            int soldierMax = EngineRangePatch.MaxSoldierTiles(unit);
+            if (soldierMax > 0 && tiles > soldierMax)
+            {
+                Plugin.Logger.LogWarning(soldierMax == EngineRangePatch.MaxTiles
+                    ? $"[{property}] {unit}: {tiles} tiles is above the {soldierMax} this unit's code can hold; using {soldierMax}."
+                    : $"[{property}] {unit}: its range code was not found in the game (a game update or another mod), so it cannot throw " +
+                      $"farther than its game range; using {soldierMax} instead of {tiles}.");
+                tiles = soldierMax;
+            }
             Plugin.UnitApi.SetUnitAttackRange(unit, tiles);
             int now = Plugin.UnitApi.GetUnitAttackRange(unit);
             int native = GameAttackTiles(unit);

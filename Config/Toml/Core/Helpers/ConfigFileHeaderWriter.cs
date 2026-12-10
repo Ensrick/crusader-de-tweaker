@@ -98,7 +98,8 @@ namespace CrusaderDETweaker.Config.Toml.Core
             sb.AppendLine("#                  more, so below 1 an ox trip still carries 8. Miller: flour per trip (1 in the game).");
             sb.AppendLine("# AttackRange:   Ranged units and siege engines: the farthest they pick a target and shoot, in map tiles.");
             sb.AppendLine("#                  -1 = the game's range (the # Default: comment). Siege engines (Catapult, Trebuchet, Mangonel,");
-            sb.AppendLine("#                  Ballista, Arabian Ballista) take 1 to 127 tiles (more is lowered to 127). Catapults and");
+            sb.AppendLine("#                  Ballista, Arabian Ballista), Slingers, Fire Throwers and Bedouin Ambushers take 1 to 127");
+            sb.AppendLine("#                  tiles (more is lowered to 127). Catapults and");
             sb.AppendLine("#                  Trebuchets owned by the computer pick targets in their own code, which AttackRange does not change.");
             sb.AppendLine("# EngageRange:   How far away an idle ranged unit notices an enemy, in map tiles. -1 = the game's value, grown");
             sb.AppendLine("#                  with AttackRange. A unit never walks toward an enemy because of it and never shoots beyond AttackRange.");
