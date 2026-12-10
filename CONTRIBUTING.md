@@ -35,6 +35,11 @@ The core-logic test suites (PropertyHandler, PropertyRegistry, EntityProcessor, 
 every game load via `CoreTestRunner.RunAllTests()`, so a launch is also a regression check — look for
 `ALL 13 TEST SUITES PASSED`.
 
+Unit tests that need no game: `dotnet test Tests/CrusaderDETweaker.UnitTests` (.NET 9 SDK). They compile the
+game-independent plugin files directly and also run the six on-load suites that need no game objects. GitLab CI runs
+them on every push and merge request. See [Tests/CrusaderDETweaker.UnitTests/README.md](Tests/CrusaderDETweaker.UnitTests/README.md)
+for what is covered and which files still need a refactor to be testable.
+
 Version bumps go in `PluginInfo.cs` and `info.json` (kept equal; `package_release.ps1` / `ship.ps1` refuse a
 mismatch). `AssemblyInfo.cs` derives from `PluginInfo.cs`. Releases go through `.\scripts\ship.ps1`.
 

@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Unit tests (L1) for the plugin logic that needs no game, BepInEx, Unity or Script Extender types.
+       Run from the repository root:  dotnet test Tests/CrusaderDETweaker.UnitTests
+       The plugin's own CrusaderDETweaker.csproj lists its sources one by one, so nothing in this folder is compiled
+       into the mod. This project compiles the plugin files listed below directly (linked, never copied) together with
+       two test-only stand-ins in Stubs/ (Plugin.Logger and BepInEx.Paths). See README.md in this folder. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- The linked sources are written for the plugin's C# 7.3 (.NET Framework 4.8.1); nullable needs C# 8. -->
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup Label="Plugin sources under test (each must also be in CrusaderDETweaker.csproj; LinkedSourcesTests checks)">
+    <Compile Include="..\..\Config\Core\AtomicFileWriter.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\Core\GameCode.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\Core\TemplateBaseline.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\Sync\ConfigSyncCodec.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\Toml\ConfigPaths.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\DamageMatrix\Core\MatrixPaths.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\DamageMatrix\Core\MatrixApplicationLoop.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\DamageMatrix\Core\MatrixGenerator.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\DamageMatrix\Core\CsvHelper.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\Toml\Core\Helpers\TypeConverter.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\Toml\Core\Helpers\ConfigFileHeaderWriter.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\Toml\Core\Helpers\ConfigFileHelper.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\Toml\Core\Helpers\ErrorHandlingHelper.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\Toml\Core\Logging\ErrorLogging.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\Toml\Core\Handlers\EntityProcessor.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\Toml\Core\Handlers\PropertyHandler.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\Toml\Core\Handlers\PropertyRegistry.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Data\ProjectileType.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Tests\UnitIdsHits.cs" Link="Linked\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Label="The plugin's on-load suites that need no game (OnLoadSuiteTests runs them)">
+    <Compile Include="..\..\Tests\PropertyHandlerTest.cs" Link="Linked\Suites\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Tests\PropertyRegistryTest.cs" Link="Linked\Suites\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Tests\EntityProcessorTest.cs" Link="Linked\Suites\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Tests\CsvHelperTest.cs" Link="Linked\Suites\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Tests\ConfigSyncTest.cs" Link="Linked\Suites\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Tests\UnitIdsHitsTest.cs" Link="Linked\Suites\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <!-- Same version as the plugin (PropertyHandler, EntityProcessor and the tests read TOML with it). -->
+    <PackageReference Include="Tomlyn" Version="0.19.0" />
+  </ItemGroup>
+</Project>
