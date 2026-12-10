@@ -176,6 +176,17 @@ no comparison against captured original defaults; that subsystem was deleted.
   AttackRange at 0x171ED8; scaling 432 by E/680 made 75/75 fire at 45). Mangonel through EngineRangePatch's look-out
   (0x154908). `UnitRanges.ApplyEngageRange` / `ResetEngageRange` feed both. `# Default:` = min(look-out, game AttackRange):
   85 / 54 / 70. Measured (selftest-20261014-220027, `-Only engage`): first shot = min(EngageRange, AttackRange) in all 9 phases.
+- Slinger, Fire Thrower, Bedouin Ambusher (2.12.2, Nexus report 2026-11-16 "they just bug out and tweak"): their aim
+  state (4) re-checks "dx^2 + dy^2 <= (R + half building size)^2" when the aim animation ends, R = disp8 of
+  `lea eax, [r10 + R]` (Slinger 22 RVA 0x16BD25, Fire Thrower 11 0x171043, Ambusher 11 0x177615); out of range -> state 0
+  and +0xA14 = -40. With only SE's AttackRange above R, state 0 re-acquires at once: endless aim, no throw.
+  `EngineRangePatch.Soldiers` (NOT in `Engines`, which drives the engines' EngageRange and self-test) rewrites R; the
+  soldier pattern allows one instruction between lea and imul (Fire Thrower / Ambusher: `sub edx, ecx`) and the cmp up to
+  7 later. `UnitRanges.ApplyAttackRange` clamps their SE value to `EngineRangePatch.MaxSoldierTiles` (127, or the game
+  range when the site is missing). The throw (state 6) uses SE's fire check 0x19B630; projectiles 0x21 / 0x22 are mode 0
+  and 0x24 mode 6, extended by SE. Archer, Crossbowman, Arabian Bow, Horse Archer, Skirmisher have no such check. The
+  Ambusher's engage constant (432 at 0x176AB3) is in its second .pdata chunk, which EngageDistancePatch does not decode,
+  so it has no EngageRange. Self-test: `Tests/HeadlessSelfTest.Throwers.cs` (start of the engines stage).
 - InteractRange is not exposed (UI-only; SE squares it in a signed 32-bit int).
 - Known limit (document, do not work around): special projectile modes can bypass AttackRange.
 
@@ -535,7 +546,7 @@ acceptance test: [docs/HOST_SYNC_TEST_PLAN.md](docs/HOST_SYNC_TEST_PLAN.md). Not
 | `["Building Limit"]` BuildingLimit (human player's share of the building table, code constant) | `Config/Core/BuildingLimit.cs` |
 | Unity sprite pool growth (empty pool no longer stops the game) | `Config/Core/SpritePool.cs` |
 | In-game self-test pools stage: building limit clicks, units / sprites / animations up to 8500 units, projectile pool in a battle | `Tests/HeadlessSelfTest.Pools.cs` |
-| AttackRange for siege engines (their own range check in the game code) | `Config/Toml/Units/Properties/EngineRangePatch.cs` |
+| AttackRange for siege engines and the Slinger / Fire Thrower / Bedouin Ambusher aim state (their own range check in the game code) | `Config/Toml/Units/Properties/EngineRangePatch.cs` |
 | Engineer Speed while working (the Engineer code's speed constants, 2.11.3) | `Config/Toml/Units/Properties/EngineerSpeedPatch.cs` |
 | Unit patches (2.12.0): exact-build gate, owner check, APIShared spans, stub pages | `Config/Core/NativeCode.cs` |
 | Unit patches: commit at safe points, refusals (log ERROR + lobby status) | `Config/Core/UnitPatches.cs` |
@@ -547,6 +558,7 @@ acceptance test: [docs/HOST_SYNC_TEST_PLAN.md](docs/HOST_SYNC_TEST_PLAN.md). Not
 | Recruit gate on APIShared GameActionEvents (soft dependency, reflection only, capability check; CFG `[Compatibility] GameActionHook` Auto / Own, 2.11.12) | `Config/BepInEx/Systems/Handlers/APISharedGameActionAdapter.cs` |
 | In-game self-test recruit stage (`-Only recruit`, two launches: Auto then Own; path, over-cap refusal, Ctrl trim + reservation, identical outcomes) | `Tests/HeadlessSelfTest.Recruit.cs` |
 | In-game self-test engines stage: engine first-shot distance (game / 2.10.0 code / fix), Crossbowman EngageRange < AttackRange (`-Only engines`), idle engine EngageRange phases (`-Only engage`) | `Tests/HeadlessSelfTest.Engines.cs` |
+| In-game self-test thrower aim ranges (start of the engines stage, also `-Only engage`): Fire Thrower, Bedouin Ambusher, Slinger first throw / aim restarts (game / 2.12.1 code / fix / EngageRange) | `Tests/HeadlessSelfTest.Throwers.cs` |
 
 ---
 
