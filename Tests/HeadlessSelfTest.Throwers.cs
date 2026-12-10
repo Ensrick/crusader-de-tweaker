@@ -14,11 +14,12 @@
 //   For each phase the setting is applied through the Units-file path (UnitRanges.ApplyAttackRange / ApplyEngageRange),
 //   or, for the "2.12.1 code" phases, the way 2.12.1 applied AttackRange (the Script Extender's AttackRange plus
 //   EngageDistancePatch's engage scaling, no aim-range code). At each rung (distances in ThrLadder*, from 4 tiles above
-//   the setting down) a fresh idle shooter and a pinned enemy Pikeman; up to ThrRungTicks per rung. Measured every frame:
+//   the setting down) a fresh shooter, alone for ThrIdleTicks (a just-spawned unit can carry its slot's old state, and its
+//   nearest-enemy distance is not computed yet: in run-20261210-145032 a Fire Thrower with EngageRange 16 threw at 21
+//   tiles), then a pinned enemy Pikeman; up to ThrRungTicks per rung. Measured every frame:
 //   aim starts (the shooter's state +0x918 becoming 4, the aim state whose range check the fix rewrites), throw-state
 //   entries (6), the states seen, tiles moved, a trace of state changes (ticks into the rung: state / target unit +0x99C /
-//   target kind +0x9F4 / tile x), and new projectiles fired by the shooter. Counting starts ThrSettleTicks after the spawn
-//   (a new unit can show its slot's old state for a tick). The first rung with a throw gives the first throw; its distance
+//   target kind +0x9F4 / tile x), and new projectiles fired by the shooter. The first rung with a throw gives the first throw; its distance
 //   is the shooter-target distance when the projectile appears. Then up to ThrDamageTicks for damage on that target (a
 //   note: pots and stones scatter). A rung with ThrStuckAims or more aim starts and no throw is the reported "bug out and
 //   tweak" (acquired, dropped by the aim state, acquired again).
@@ -44,8 +45,8 @@ namespace CrusaderDETweaker.Tests
 {
     internal sealed partial class HeadlessSelfTest
     {
-        private const int ThrX = 340, ThrY0 = 388, ThrYMin = 240, ThrRowStep = 4, ThrRungTicks = 400, ThrDamageTicks = 600, ThrStuckAims = 2;
-        private const int ThrAimState = 4, ThrThrowState = 6, ThrSettleTicks = 3, ThrTraceMax = 18;
+        private const int ThrX = 340, ThrY0 = 388, ThrYMin = 240, ThrRowStep = 4, ThrRungTicks = 400, ThrDamageTicks = 400, ThrStuckAims = 2;
+        private const int ThrAimState = 4, ThrThrowState = 6, ThrSettleTicks = 1, ThrIdleTicks = 60, ThrTraceMax = 18;
         // Raised AttackRange (about twice the game's 11 / 22) and the Fire Thrower's EngageRange below and above it.
         internal const int ThrRaised = 22, SlingRaised = 34, ThrEngageLow = 16, ThrEngageHigh = 30, ThrClampAsked = 200;
         // Every expected first-throw distance and the tile above it are rungs.
@@ -69,6 +70,7 @@ namespace CrusaderDETweaker.Tests
 
         private List<ThrPhase> _thr;
         private bool _thrActive;
+        private int _tIdleUntil;
         private int _tIdx = -1, _tRung, _tShooter, _tTarget, _tTargetHp, _tRungTick, _tStartX, _tStartY, _tLastX, _tLastY;
         private int _tAims, _tThrowStates, _tSteps, _tMoved, _tPrevState = int.MinValue;
         private bool _tSettled;
@@ -205,11 +207,19 @@ namespace CrusaderDETweaker.Tests
             SpawnThrRung(p);
         }
 
+        /// <summary>The shooter first, alone for ThrIdleTicks (an idle unit, no enemy near); ThrowersTick then places the target.</summary>
         private void SpawnThrRung(ThrPhase p)
+        {
+            _tShooter = Spawn(p.Unit, ThrX, p.Row, 1);
+            _tTarget = 0;
+            _tIdleUntil = global::Director.instance.getSimTickCount() + ThrIdleTicks;
+        }
+
+        private void PlaceThrTarget(ThrPhase p, int tick)
         {
             var units = GameUnitManagerAPI.Instance;
             int d = p.Ladder[_tRung];
-            _tShooter = Spawn(p.Unit, ThrX, p.Row, 1);
+            int idleState = GU16(_tShooter, 0x918);
             _tTarget = Spawn(eChimps.CHIMP_TYPE_PIKEMAN, ThrX + d, p.Row, 2);
             Pin(_tTarget);
             _tTargetHp = units.GetCurrentHealth(_tTarget);
@@ -220,8 +230,8 @@ namespace CrusaderDETweaker.Tests
             _tSettled = false;
             _tStates.Clear();
             _tTrace.Clear();
-            _tTrace.Add($"ids {_tShooter}->{_tTarget} spawn x{at.X} s{GU16(_tShooter, 0x918)}");
-            _tRungTick = global::Director.instance.getSimTickCount();
+            _tTrace.Add($"ids {_tShooter}->{_tTarget} shooter x{at.X} s{idleState} after {ThrIdleTicks} idle ticks");
+            _tRungTick = tick;
             SnapshotProjectiles();
         }
 
@@ -232,12 +242,18 @@ namespace CrusaderDETweaker.Tests
             var units = GameUnitManagerAPI.Instance;
             var p = _thr[_tIdx];
             int tick = global::Director.instance.getSimTickCount();
+            if (_tTarget == 0)
+            {
+                if (tick < _tIdleUntil) return false;
+                PlaceThrTarget(p, tick);
+                return false;
+            }
             int state = GU16(_tShooter, 0x918);
             var s = units.GetCurrentLocalTilePosition(_tShooter);
             int d = p.Ladder[_tRung];
             if (!_tSettled)
             {
-                // A new unit can show its slot's old state and position for a tick: count from ThrSettleTicks on.
+                // Count from the tick after the target is placed.
                 if (tick - _tRungTick < ThrSettleTicks) return false;
                 _tSettled = true;
                 _tStartX = _tLastX = s.X; _tStartY = _tLastY = s.Y;
