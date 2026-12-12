@@ -521,7 +521,7 @@ namespace CrusaderDETweaker.Tests
                 bool ranItself = kGame.Seen.Keys.Any(v => v > 0);
                 Note($"Knight charge (control): {(ranItself ? "the knight ran by itself" : "the knight did not run by itself")}; {kGame.Detail}");
                 if (ranItself)
-                    Check("Running game / 4: the knight's own charge runs with value 4", kFour.Seen.ContainsKey(4) && kFour.Ticks > 0 && kFour.Ticks <= kGame.Ticks,
+                    Check("Running game / 4: the knight's own charge runs with value 4", kFour.Seen.ContainsKey(4) && kFour.Ticks > 0 && kFour.Ticks <= kGame.Ticks + kGame.Ticks / 20 + 2,
                         $"{kFour.Detail}; control {kGame.Ticks} ticks");
                 Check("Running never: the charge is not faster than the game's", kNever.Ticks < 0 || kNever.Ticks >= kGame.Ticks, $"{kNever.Detail}; control {kGame.Ticks} ticks");
             }

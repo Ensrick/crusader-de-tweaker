@@ -1,7 +1,20 @@
 // Config/Toml/Units/Properties/EngineRangePatch.cs
 //
-// PURPOSE: AttackRange for the siege engines (Catapult, Trebuchet, Mangonel, Ballista, Arabian Ballista), GitHub #5.
-//          The Script Extender's AttackRange alone does not move the distance an engine fires from.
+// PURPOSE: AttackRange for the siege engines (Catapult, Trebuchet, Mangonel, Ballista, Arabian Ballista), GitHub #5,
+//          and for the three ranged soldiers with the same kind of range check in their own code (Slinger, Fire Thrower,
+//          Bedouin Ambusher; Nexus bug report 2026-11-16, 2.12.2). The Script Extender's AttackRange alone does not move
+//          the distance these units shoot or throw from.
+//
+// SOLDIERS (2.12.2; CrusaderDE.dll game 2.8.2, traced 2026-12-10): the Slinger (update RVA 0x16B220), Fire Thrower
+//   (0x170570) and Bedouin Ambusher (0x1768A0) run state 4 (aim) after a successful target acquisition (RVA 0x18E9A0,
+//   hooked by SE). When its animation ends, state 4 checks "dx^2 + dy^2 <= (R + half the building size)^2" in tiles with
+//   R the disp8 of "lea eax, [r10 + R]" (Slinger 22 at 0x16BD25, Fire Thrower 11 at 0x171043, Ambusher 11 at 0x177615,
+//   = their projectile range table entries 0x21 / 0x22); out of range the unit goes back to state 0 (idle) and sets
+//   +0xA14 = -40. With only the Script Extender's AttackRange above R, state 0 acquires the target again at once: the
+//   unit plays its aim animation over and over and never throws (the Nexus report: "they just bug out and tweak").
+//   The throw itself (state 6) uses the fire check SE hooks (0x19B630) and projectiles 0x21 / 0x22 (mode 0) or 0x24
+//   (mode 6), whose flight SE extends; no other range constant in these updates. No other ranged soldier has the check
+//   (Archer, Crossbowman, Arabian Bow, Horse Archer, Skirmisher: none, checked by the same pattern).
 //
 // GAME FACTS (CrusaderDE.dll, game 2.8.2; traced 2026-10-11, every RVA below read from the DLL on disk):
 //   - An engine's update (unit function table, SE GameUnitFunctionsVTable) runs a small state machine (unit +0x918):
@@ -23,12 +36,16 @@
 //   ManagedAssemblyDisplacement / ManagedAssemblyImmediate (the primitives EngageDistancePatch uses; restore =
 //   ClearOverrides). Each site is found by decoding the engine's update (all of its .pdata chunks) from CrusaderDE.dll
 //   ON DISK: the one "lea r32, [r64 + disp8]" followed by "imul r32, r32" and a compare, whose displacement equals the
-//   engine's game AttackRange (its projectile range table entry); the bytes in memory must still be the file's.
-//   R is an 8-bit displacement: AttackRange above 127 tiles is clamped to 127 for engines (warning).
+//   unit's game AttackRange (its projectile range table entry); the bytes in memory must still be the file's. For the
+//   soldiers one other instruction may sit between the lea and the imul (Fire Thrower, Ambusher: "sub edx, ecx") and the
+//   compare comes up to 7 instructions later; the engines keep the exact 2.11.0 pattern.
+//   R is an 8-bit displacement: AttackRange above 127 tiles is clamped to 127 for engines (warning). For the soldiers
+//   UnitRanges.ApplyAttackRange also clamps the Script Extender's value (127, or the game range when the site was not
+//   found), so acquisition never picks a target the aim state would drop.
 //
 // MEASURED (Tests/HeadlessSelfTest.Engines.cs, -Only engines, 2026-10-11): first shot Catapult 75 -> 90 / 70, Trebuchet
 //   85 -> 100, Mangonel 70 -> 85, Ballista 85 -> 100, Arabian Ballista 54 -> 77 tiles; with only the Script Extender's
-//   AttackRange (2.10.0) every engine still fired from its game range.
+//   AttackRange (2.10.0) every engine still fired from its game range. Soldiers: Tests/HeadlessSelfTest.Throwers.cs.
 //
 // NOT CHANGED: AI-owned Catapults and Trebuchets choose targets in RVA 0x18FC00 (search radius 73 / 83 tiles) and go
 //   straight to state 2 without the state-8 check [unverified in game: an AI-owned Catapult never fired in the editor map].
@@ -36,6 +53,7 @@
 // IMPORTANT FOR AI AGENTS:
 // - Applied only through UnitRanges.ApplyAttackRange / ResetAttackRange (TemplateBaseline restore = Reset).
 // - Each engine type has its own update function, so a patch never leaks into another type.
+// - Engines (the EngageRange clamp, the engine self-test) and Soldiers are separate lists: never add a soldier to Engines.
 // - Tests/HeadlessSelfTest.Engines.cs measures the first-shot distance with and without this patch.
 //
 using System;
@@ -61,6 +79,24 @@ namespace CrusaderDETweaker.Config.Toml.Units.Properties
             eChimps.CHIMP_TYPE_CATAPULT, eChimps.CHIMP_TYPE_TREBUCHET, eChimps.CHIMP_TYPE_MANGONEL,
             eChimps.CHIMP_TYPE_BALLISTA, eChimps.CHIMP_TYPE_ARAB_BALLISTA
         };
+
+        /// <summary>Ranged soldiers whose aim state checks the game's range in its own code (2.12.2): Slinger 22, Fire Thrower 11, Ambusher 11.</summary>
+        internal static readonly eChimps[] Soldiers =
+        {
+            eChimps.CHIMP_TYPE_ARAB_SLINGER, eChimps.CHIMP_TYPE_ARAB_GRENADIER, eChimps.CHIMP_TYPE_BEDOUIN_AMBUSHER
+        };
+
+        internal static bool IsSoldier(eChimps unit) => Array.IndexOf(Soldiers, unit) >= 0;
+
+        /// <summary>
+        /// The largest AttackRange a soldier with its own range check can use: 127 (the 8-bit range in its code), or its game
+        /// range when that code was not found (it would aim and drop every target beyond it). int.MaxValue for other units.
+        /// </summary>
+        internal static int MaxSoldierTiles(eChimps unit)
+        {
+            if (!IsSoldier(unit)) return int.MaxValue;
+            return Supports(unit) ? MaxTiles : UnitRanges.GameAttackTiles(unit);
+        }
 
         private const uint NearestEnemyOffset = 0x8FE;
         private const int MangonelNotice = 680;   // world units (85 tiles)
@@ -103,7 +139,7 @@ namespace CrusaderDETweaker.Config.Toml.Units.Properties
         internal static string Describe(eChimps unit)
         {
             EnsureScanned();
-            if (!_sites.TryGetValue(unit, out Site s)) return "no engine range site";
+            if (!_sites.TryGetValue(unit, out Site s)) return "no range site found";
             string text = $"0x{s.Rva:X} {s.Native} -> {s.Range.GetValue()} tiles";
             if (s.Notice != null) text += $", notice 0x{s.NoticeRva:X} {MangonelNotice} -> {s.Notice.GetValue()} world units";
             return text;
@@ -117,9 +153,11 @@ namespace CrusaderDETweaker.Config.Toml.Units.Properties
             lock (Gate)
             {
                 int value = Math.Max(1, tiles);
+                bool soldier = IsSoldier(unit);
                 if (value > MaxTiles)
                 {
-                    Plugin.Logger.LogWarning($"[AttackRange] {unit}: {tiles} tiles is above the {MaxTiles} a siege engine's code can hold; using {MaxTiles}.");
+                    // Soldiers arrive here already clamped (UnitRanges.ApplyAttackRange); engines warn here.
+                    Plugin.Logger.LogWarning($"[AttackRange] {unit}: {tiles} tiles is above the {MaxTiles} {(soldier ? "this unit's" : "a siege engine's")} code can hold; using {MaxTiles}.");
                     value = MaxTiles;
                 }
                 if (value == s.Native) s.Range.ClearOverrides(Owner);
@@ -128,7 +166,7 @@ namespace CrusaderDETweaker.Config.Toml.Units.Properties
                 s.Applied = value;
                 ApplyNotice(s);
                 if (value != before)
-                    Plugin.Logger.LogInfo($"[AttackRange] {unit}: the engine fires from up to {value} tiles (game {s.Native}); game code {Describe(unit)}.");
+                    Plugin.Logger.LogInfo($"[AttackRange] {unit}: {(soldier ? "it aims and throws" : "the engine fires")} from up to {value} tiles (game {s.Native}); game code {Describe(unit)}.");
             }
         }
 
@@ -205,7 +243,7 @@ namespace CrusaderDETweaker.Config.Toml.Units.Properties
             lock (Gate)
             {
                 s.Range.ClearOverrides(Owner);
-                if (s.Applied != s.Native) Plugin.Logger.LogInfo($"[AttackRange] {unit}: engine range back to the game's {s.Native} tiles.");
+                if (s.Applied != s.Native) Plugin.Logger.LogInfo($"[AttackRange] {unit}: {(IsSoldier(unit) ? "aim range" : "engine range")} back to the game's {s.Native} tiles.");
                 s.Applied = s.Native;
                 ApplyNotice(s);   // the Mangonel's look-out: EngageRange if set, else the game's
             }
@@ -223,7 +261,7 @@ namespace CrusaderDETweaker.Config.Toml.Units.Properties
                 if (_sites != null) return;
                 var found = new Dictionary<eChimps, Site>();
                 try { Scan(found); }
-                catch (Exception ex) { Plugin.Logger.LogError($"[AttackRange] Could not read the siege engines' range code, so AttackRange for engines only changes target selection: {ex.GetType().Name}: {ex.Message}"); found.Clear(); }
+                catch (Exception ex) { Plugin.Logger.LogError($"[AttackRange] Could not read the siege engines' and throwers' range code, so AttackRange for engines only changes target selection and the Slinger, Fire Thrower and Bedouin Ambusher keep at most their game range: {ex.GetType().Name}: {ex.Message}"); found.Clear(); }
                 _sites = found;
             }
         }
@@ -242,11 +280,13 @@ namespace CrusaderDETweaker.Config.Toml.Units.Properties
             ulong module = (ulong)(long)GameCode.ModuleBase;
             var functions = ReadFunctionTable(file);
 
-            foreach (eChimps unit in Engines)
+            foreach (eChimps unit in Engines.Concat(Soldiers))
             {
+                bool soldier = IsSoldier(unit);
+                string unchanged = soldier ? "it keeps at most its game range" : "engine range unchanged";
                 ulong fn = vtable[(int)unit];
                 IntPtr entry = RtlLookupFunctionEntry(fn, out ulong moduleBase, IntPtr.Zero);
-                if (entry == IntPtr.Zero || moduleBase != module) { Plugin.Logger.LogWarning($"[AttackRange] {unit}: update function 0x{fn:X} is not in the game module; engine range unchanged."); continue; }
+                if (entry == IntPtr.Zero || moduleBase != module) { Plugin.Logger.LogWarning($"[AttackRange] {unit}: update function 0x{fn:X} is not in the game module; {unchanged}."); continue; }
                 var primary = (RuntimeFunction)Marshal.PtrToStructure(entry, typeof(RuntimeFunction));
                 int native = UnitRanges.GameAttackTiles(unit);
 
@@ -254,23 +294,16 @@ namespace CrusaderDETweaker.Config.Toml.Units.Properties
                 foreach (var chunk in functions.Where(f => PrimaryOf(file, f) == primary.Begin))
                     instructions.AddRange(Decode(file, module, chunk.Begin, chunk.End));
 
-                var ranges = new List<Instruction>();
-                for (int i = 0; i + 3 < instructions.Count; i++)
-                {
-                    Instruction lea = instructions[i], imul = instructions[i + 1];
-                    if (lea.Mnemonic != Mnemonic.Lea || lea.Op0Register.GetSize() != 4 || lea.MemoryIndex != Register.None ||
-                        lea.MemoryDisplSize != 1 || (int)lea.MemoryDisplacement64 != native) continue;
-                    if (imul.Mnemonic != Mnemonic.Imul || imul.OpCount != 2 || imul.Op0Register != lea.Op0Register || imul.Op1Register != lea.Op0Register) continue;
-                    if (!instructions.Skip(i + 2).Take(2).Any(c => c.Mnemonic == Mnemonic.Cmp && c.Op1Kind == OpKind.Register && c.Op1Register == lea.Op0Register)) continue;
-                    ranges.Add(lea);
-                }
+                // Engines: "lea; imul; (cmp within 2)", exactly as in 2.11.0. Soldiers: one other instruction may sit between
+                // the lea and the imul, and the compare follows within 7 (Fire Thrower 0x171043: lea, sub edx ecx, imul ...).
+                var ranges = FindRangeChecks(instructions, native, soldier ? 2 : 1, soldier ? 7 : 2);
                 if (ranges.Count != 1)
                 {
-                    Plugin.Logger.LogWarning($"[AttackRange] {unit}: found {ranges.Count} range checks for {native} tiles in its update (expected 1, a game update?); engine range unchanged.");
+                    Plugin.Logger.LogWarning($"[AttackRange] {unit}: found {ranges.Count} range checks for {native} tiles in its update (expected 1, a game update?); {unchanged}.");
                     continue;
                 }
                 ulong rva = ranges[0].IP - module;
-                if (!SameInMemory(file, module, rva, ranges[0].Length)) { Plugin.Logger.LogWarning($"[AttackRange] {unit}: game code at 0x{rva:X} was changed by another mod; engine range unchanged."); continue; }
+                if (!SameInMemory(file, module, rva, ranges[0].Length)) { Plugin.Logger.LogWarning($"[AttackRange] {unit}: game code at 0x{rva:X} was changed by another mod; {unchanged}."); continue; }
 
                 var site = new Site
                 {
@@ -284,6 +317,43 @@ namespace CrusaderDETweaker.Config.Toml.Units.Properties
         }
 
         private static string Describe(eChimps unit, Site s) => $"range 0x{s.Rva:X} = {s.Native} tiles" + (s.Notice != null ? $", notice 0x{s.NoticeRva:X}" : "");
+
+        /// <summary>
+        /// Every "lea r32, [r64 + native]" (8-bit displacement, no index) whose register is squared by "imul r32, r32" within
+        /// <paramref name="imulWithin"/> instructions (not written in between) and then compared ("cmp x, r32") within
+        /// <paramref name="cmpWithin"/> instructions after the imul (not written in between).
+        /// </summary>
+        private static List<Instruction> FindRangeChecks(List<Instruction> list, int native, int imulWithin, int cmpWithin)
+        {
+            var found = new List<Instruction>();
+            for (int i = 0; i + 2 < list.Count; i++)
+            {
+                Instruction lea = list[i];
+                if (lea.Mnemonic != Mnemonic.Lea || lea.Op0Register.GetSize() != 4 || lea.MemoryIndex != Register.None ||
+                    lea.MemoryDisplSize != 1 || (int)lea.MemoryDisplacement64 != native) continue;
+                Register reg = lea.Op0Register;
+                int square = -1;
+                for (int k = i + 1; k <= i + imulWithin && k < list.Count; k++)
+                {
+                    Instruction p = list[k];
+                    if (p.Mnemonic == Mnemonic.Imul && p.OpCount == 2 && p.Op0Register == reg && p.Op1Register == reg) { square = k; break; }
+                    if (Writes(p, reg) || p.FlowControl != FlowControl.Next) break;
+                }
+                if (square < 0) continue;
+                for (int k = square + 1; k <= square + cmpWithin && k < list.Count; k++)
+                {
+                    Instruction c = list[k];
+                    if (c.Mnemonic == Mnemonic.Cmp && c.Op1Kind == OpKind.Register && c.Op1Register == reg) { found.Add(lea); break; }
+                    if (Writes(c, reg) || c.FlowControl != FlowControl.Next) break;
+                }
+            }
+            return found;
+        }
+
+        /// <summary>True when the instruction's first operand is <paramref name="reg"/>'s full register (it writes it).</summary>
+        private static bool Writes(Instruction ins, Register reg) =>
+            ins.Mnemonic != Mnemonic.Cmp && ins.Mnemonic != Mnemonic.Test && ins.OpCount > 0 && ins.Op0Kind == OpKind.Register &&
+            ins.Op0Register.GetFullRegister() == reg.GetFullRegister();
 
         /// <summary>
         /// "movzx r32, word [unit + 8FEh]" ... "mov eax, 680" ... "cmp r16, ax": the Mangonel's 85-tile look-out, shared
