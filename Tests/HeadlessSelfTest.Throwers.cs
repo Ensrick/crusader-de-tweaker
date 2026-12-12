@@ -16,7 +16,9 @@
 //   EngageDistancePatch's engage scaling, no aim-range code). At each rung (distances in ThrLadder*, from 4 tiles above
 //   the setting down) a fresh shooter, alone for ThrIdleTicks (a just-spawned unit can carry its slot's old state, and its
 //   nearest-enemy distance is not computed yet: in run-20261210-145032 a Fire Thrower with EngageRange 16 threw at 21
-//   tiles), then a pinned enemy Pikeman; up to ThrRungTicks per rung. Measured every frame:
+//   tiles), then a pinned enemy Pikeman; up to ThrRungTicks per rung (650: an idle thrower looks for a target only about
+//   every 200 to 230 ticks, and a look can miss one in range; with 400 ticks run-20261212-164201 had one useful look
+//   per rung and read 21 for 22 and 33 for 34). Measured every frame:
 //   aim starts (the shooter's state +0x918 becoming 4, the aim state whose range check the fix rewrites), throw-state
 //   entries (6), the states seen, tiles moved, a trace of state changes (ticks into the rung: state / target unit +0x99C /
 //   target kind +0x9F4 / tile x / nearest-enemy distance +0x8FE in world units), and new projectiles fired by the shooter. The first rung with a throw gives the first throw; its distance
@@ -51,7 +53,7 @@ namespace CrusaderDETweaker.Tests
 {
     internal sealed partial class HeadlessSelfTest
     {
-        private const int ThrX = 340, ThrY0 = 388, ThrYMin = 240, ThrRowStep = 4, ThrRungTicks = 400, ThrDamageTicks = 400, ThrStuckAims = 2;
+        private const int ThrX = 340, ThrY0 = 388, ThrYMin = 240, ThrRowStep = 4, ThrRungTicks = 650, ThrDamageTicks = 400, ThrStuckAims = 2;
         private const int ThrAimState = 4, ThrThrowState = 6, ThrSettleTicks = 1, ThrIdleTicks = 60, ThrTraceMax = 18;
         // Raised AttackRange (about twice the game's 11 / 22) and the Fire Thrower's EngageRange below and above it.
         internal const int ThrRaised = 22, SlingRaised = 34, ThrEngageLow = 16, ThrEngageHigh = 30, ThrClampAsked = 200;
