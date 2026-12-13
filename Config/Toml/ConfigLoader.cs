@@ -320,31 +320,40 @@ namespace CrusaderDETweaker.Config.Toml
                 return;
             }
 
+            // Each section runs on its own: one that throws (a TOML value of the wrong type, a game read that
+            // fails, or a MissingMethodException after a Script Extender update changed a signature, GitHub #8)
+            // costs only that section, not every section after it. The lambdas are deliberate: a delegate body
+            // is compiled when it is invoked, inside ApplySection's try, so a missing SE member cannot fail the
+            // JIT of this method itself.
+            int failed = 0;
+            failed += ApplySection("LoadGameGlobals", dbg, () => LoadGameGlobals(tomlModel, dbg));
+            failed += ApplySection("LoadPeasantSpawning", dbg, () => LoadPeasantSpawning(tomlModel));
+            failed += ApplySection("LoadPlayerOptions", dbg, () => LoadPlayerOptions(tomlModel, "session start", dbg));
+            failed += ApplySection("UnitLimit", dbg, () => global::CrusaderDETweaker.Config.Core.UnitLimit.ApplyFromConfig(tomlModel, "session start"));
+            failed += ApplySection("BuildingLimit", dbg, () => global::CrusaderDETweaker.Config.Core.BuildingLimit.ApplyFromConfig(tomlModel, "session start"));
+            failed += ApplySection("LoadTradePrices", dbg, () => LoadTradePrices(tomlModel));
+            failed += ApplySection("LoadAutoTrade", dbg, () => LoadAutoTrade(tomlModel));
+            failed += ApplySection("TeamColors", dbg, () => global::CrusaderDETweaker.Config.Core.TeamColors.ApplyToGame(TeamColorsSection(tomlModel), "session start", quiet: false));
+            failed += ApplySection("ApothecaryHealing", dbg, () => ApplyApothecaryHealing(tomlModel, "session start"));
+            if (failed > 0)
+                Plugin.Logger.LogWarning($"[GlobalConfig] {failed} section(s) failed (see the errors above); all other sections were applied.");
+            else if (dbg)
+                Plugin.Logger.LogInfo("[GlobalConfig] All sections applied.");
+        }
+
+        /// <summary>Run one GameplaySettings section; log and swallow its exception. Returns 1 if it failed.</summary>
+        private static int ApplySection(string name, bool dbg, Action apply)
+        {
             try
             {
-                if (dbg) Plugin.Logger.LogInfo("[GlobalConfig] Applying: LoadGameGlobals...");
-                LoadGameGlobals(tomlModel, dbg);
-                if (dbg) Plugin.Logger.LogInfo("[GlobalConfig] Applying: LoadPeasantSpawning...");
-                LoadPeasantSpawning(tomlModel);
-                if (dbg) Plugin.Logger.LogInfo("[GlobalConfig] Applying: LoadPlayerOptions...");
-                LoadPlayerOptions(tomlModel, "session start", dbg);
-                if (dbg) Plugin.Logger.LogInfo("[GlobalConfig] Applying: UnitLimit...");
-                global::CrusaderDETweaker.Config.Core.UnitLimit.ApplyFromConfig(tomlModel, "session start");
-                if (dbg) Plugin.Logger.LogInfo("[GlobalConfig] Applying: BuildingLimit...");
-                global::CrusaderDETweaker.Config.Core.BuildingLimit.ApplyFromConfig(tomlModel, "session start");
-                if (dbg) Plugin.Logger.LogInfo("[GlobalConfig] Applying: LoadTradePrices...");
-                LoadTradePrices(tomlModel);
-                if (dbg) Plugin.Logger.LogInfo("[GlobalConfig] Applying: LoadAutoTrade...");
-                LoadAutoTrade(tomlModel);
-                if (dbg) Plugin.Logger.LogInfo("[GlobalConfig] Applying: TeamColors...");
-                global::CrusaderDETweaker.Config.Core.TeamColors.ApplyToGame(TeamColorsSection(tomlModel), "session start", quiet: false);
-                if (dbg) Plugin.Logger.LogInfo("[GlobalConfig] Applying: ApothecaryHealing...");
-                ApplyApothecaryHealing(tomlModel, "session start");
-                if (dbg) Plugin.Logger.LogInfo("[GlobalConfig] All sections applied.");
+                if (dbg) Plugin.Logger.LogInfo($"[GlobalConfig] Applying: {name}...");
+                apply();
+                return 0;
             }
             catch (Exception ex)
             {
-                Core.ErrorLogging.LogConfigLoadException("global configs", ex);
+                Core.ErrorLogging.LogConfigLoadException($"global configs ({name})", ex);
+                return 1;
             }
         }
 

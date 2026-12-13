@@ -1,6 +1,14 @@
-Version 2.12.1
+Version 2.12.3
 
-Updated for SHC DE v2.8.2 and Script Extender 2.14.0 or newer!
+Updated for SHC DE v2.8.2 and Script Extender 2.14.0 or newer! On Script Extender 2.15 you need this version: 2.11.3 and older skip part of your settings there.
+
+[b]2.12.2 and 2.12.3: thrower ranges and fixes[/b]
+[list]
+[*][b]Fix: Fire Thrower and Bedouin Ambusher with a raised AttackRange[/b] no longer aim over and over without throwing. Their AttackRange, and the Slinger's, is now 1 to 127 tiles.
+[*][b]Fix: one setting that fails no longer stops the others[/b] in the GameplaySettings file. On Script Extender 2.15 this also switched off Apothecary Healing (by CrynCara).
+[*][b]Fix: WeaponType and ArmorType = -1[/b] keep the game's requirement. Use "NONE" to remove it.
+[*]Everyone in a lobby needs 2.12.3 (simulation version 6).
+[/list]
 
 [b]2.12.0: structure damage, running and siege stone damage per unit (by CrynCara)[/b]
 [list]
@@ -8,7 +16,6 @@ Updated for SHC DE v2.8.2 and Script Extender 2.14.0 or newer!
 [*][b]Running per unit[/b]: Running = "game", "always" or "never", and RunStrength 1 to 4 (-1 = the unit's own run value, for example 2 for the Knight).
 [*][b]Siege stone damage per target[/b]: the new CrusaderDETweaker_SiegeProjectileDamage.csv sets what a Mangonel, Catapult or Trebuchet stone does to each unit. Ballista bolts stay in the Ballista matrix.
 [*]These three change the game's code, so they only work on the current Steam build of the game. On another build every value you set is refused: the log shows an ERROR at each map start and the lobby tab says which settings are off.
-[*]Everyone in a lobby needs 2.12.0 (simulation version 4).
 [/list]
 
 [b]2.11.18: no more Script Extender error lines for unit 10000 and unit 0[/b]

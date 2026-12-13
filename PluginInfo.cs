@@ -27,7 +27,8 @@ namespace CrusaderDETweaker
         // changes test code only. 4: 2.12.0 (structure damage per unit, running per unit and the siege projectile matrix);
         // 2.12.1 changes test code only. 5: 2.12.2 (the Slinger, Fire Thrower and Bedouin Ambusher throw from their AttackRange
         // instead of aiming and dropping targets beyond the game range; their AttackRange is at most 127).
-        public const int SIMULATION_VERSION = 5;
-        public const string PLUGIN_VERSION = "2.12.2";
+        // 6: 2.12.3 (WeaponType / ArmorType = -1 keeps the game's requirement; before, it set the "needs a stable horse" marker).
+        public const int SIMULATION_VERSION = 6;
+        public const string PLUGIN_VERSION = "2.12.3";
     }
 }

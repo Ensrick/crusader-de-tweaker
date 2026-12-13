@@ -601,6 +601,17 @@ namespace CrusaderDETweaker.Tests
                     result.Contains("player 1 (human)") && System.Text.RegularExpressions.Regex.IsMatch(result, $@"player 1 \(human\): [^;]*Archer \d+ -> {SkirmishArchers}")
                     && System.Text.RegularExpressions.Regex.IsMatch(result, $@"player 1 \(human\): [^;]*Knight \d+ -> {SkirmishKnights}"),
                     $"[Skirmish Starting Troops] {result}");
+                if (!_skirmishControl)
+                {
+                    // GitHub PR 9: a local skirmish runs in an all-local lobby and was taken for multiplayer, so the file's
+                    // Auto Trade was never written there. Enabled stays false: the test must not trade.
+                    var entry = new Tomlyn.Model.TomlTable { ["Enabled"] = false, ["BuyLevel"] = 7L, ["SellLevel"] = 9L };
+                    var section = new Tomlyn.Model.TomlTable { ["STORED_SWORDS"] = entry };
+                    AutoTrade.Apply(new Tomlyn.Model.TomlTable { [AutoTrade.Section] = section }, "self-test");
+                    var trade = AutoTrade.Read(1, eGoods.STORED_SWORDS);
+                    Check("Auto Trade from the file is applied in a local skirmish", !AutoTrade.InMultiplayer() && trade == (0, 7, 9),
+                        $"multiplayer {AutoTrade.InMultiplayer()}, Swords enabled / buy / sell {trade} (expected (0, 7, 9))");
+                }
                 Note($"Player 1 at the start: {_skArchers0} Archers, {_skSpearmen0} Spearmen, {_skKnights0} Knights; queue Archer {*SkirmishStartingTroops.QueueSlot(1, 0)}, " +
                      $"Spearman {*SkirmishStartingTroops.QueueSlot(1, 2)}, Knight {*SkirmishStartingTroops.QueueSlot(1, 6)}; player 2 (AI) {_aiTroops0} soldiers");
                 _stage++;
