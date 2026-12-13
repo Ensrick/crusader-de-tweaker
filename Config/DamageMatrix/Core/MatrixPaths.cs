@@ -96,5 +96,12 @@ namespace CrusaderDETweaker.Config.DamageMatrix.Core
         /// </summary>
         internal const string SiegeProjectileDamageFileName = "CrusaderDETweaker_SiegeProjectileDamage.csv";
         internal static string SiegeProjectileDamage => Path.Combine(MatrixDir, SiegeProjectileDamageFileName);
+
+        /// <summary>
+        /// Melee damage of custom units (APIShared unit variants added by other mods), one line per pair:
+        /// Attacker,Defender,Damage. See Config/DamageMatrix/CustomUnits/CustomUnitMeleeTable.cs.
+        /// </summary>
+        internal const string CustomUnitMeleeDamageFileName = "CrusaderDETweaker_CustomUnitMeleeDamage.csv";
+        internal static string CustomUnitMeleeDamage => Path.Combine(MatrixDir, CustomUnitMeleeDamageFileName);
     }
 }
