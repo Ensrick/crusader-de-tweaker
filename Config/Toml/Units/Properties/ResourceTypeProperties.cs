@@ -153,6 +153,12 @@ namespace CrusaderDETweaker.Config.Toml.Units.Properties
                 || name.Equals("NULL", StringComparison.OrdinalIgnoreCase))
                 return true;
 
+            // "-1" means "keep the game's value" in every other property. Enum.Parse would accept it as the number -1,
+            // which is the game's "needs a stable horse" marker (_SE_REQUIRE_HORSE), so refuse it here: the caller
+            // warns and leaves the requirement alone (GitLab #35). The marker's own name still works.
+            if (name == "-1")
+                return false;
+
             if (!TypeConverter.TryParseEnum<eGoods>(name, out var goodType))
                 return false;
 

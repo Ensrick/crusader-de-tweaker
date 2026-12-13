@@ -155,6 +155,16 @@ namespace CrusaderDETweaker.Config.Core
             }
         }
 
+        /// <summary>The good's auto-trade state in the game's tables (self-test).</summary>
+        internal static unsafe (int enabled, int buy, int sell) Read(int player, eGoods good)
+        {
+            IntPtr manager = Plugin.PlayerApi.GetPlayerManager();
+            if (manager == IntPtr.Zero) return (-1, -1, -1);
+            byte* pm = (byte*)manager.ToPointer();
+            int index = player * (int)eGoods.Count + (int)good;
+            return (*(pm + EnabledOffset + index), *(ushort*)(pm + BuyOffset + index * 2), *(ushort*)(pm + SellOffset + index * 2));
+        }
+
         /// <summary>Called at map unload: the multiplayer note is logged once per session.</summary>
         internal static void ResetSessionNote() => _multiplayerNoted = false;
 

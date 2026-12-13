@@ -1,4 +1,4 @@
-Version 2.11.17 - requires Script Extender 2.14.0 or newer
+Version 2.12.3 - requires Script Extender 2.14.0 or newer
 
 Edit unit and building stats, damage per matchup, siege and trade settings, and more, through plain config files. In multiplayer, everyone in the lobby plays with the host's settings.
 
@@ -20,7 +20,7 @@ For a bug report, have these ready: [b]BepInEx\LogOutput.log[/b] from a session 
 [list]
 [*]Needs [url=https://www.nexusmods.com/strongholdcrusaderdefinitiveedition/mods/36]BepInEx 5 Bootstrapper[/url] and [url=https://www.nexusmods.com/strongholdcrusaderdefinitiveedition/mods/35]Script Extender[/url] [b]2.14.0 or newer[/b].
 [*]Subscribe, then launch the game once and go to the main menu. This creates the config files in [b]<game folder>\BepInEx\config\CrusaderDETweaker\[/b].
-[*]Check it worked: BepInEx\LogOutput.log contains "Loading [Crusader DE Tweaker ...]" and "ALL 12 TEST SUITES PASSED". "missing dependencies: 000shcdese" means the Script Extender is not installed; "000shcdese (v2.14.0 or newer)" means it is too old: update it.
+[*]Check it worked: BepInEx\LogOutput.log contains "Loading [Crusader DE Tweaker ...]" and "TEST SUITES PASSED". "missing dependencies: 000shcdese" means the Script Extender is not installed; "000shcdese (v2.14.0 or newer)" means it is too old: update it.
 [/list]
 
 [h2]2. Your first change: make Knights cost 5000 gold[/h2]
@@ -34,15 +34,15 @@ For a bug report, have these ready: [b]BepInEx\LogOutput.log[/b] from a session 
 
 [h2]3. What you can change[/h2]
 [list]
-[*][b]CrusaderDETweaker_Units.toml[/b]: per unit Health, Speed (0 to 30, lower is faster), gold cost, weapon / armour / horse requirements ("NONE" = gold-only hire), shield health, run-speed bonuses, MaxCount (cap on how many you can have), and for ranged units AttackRange and EngageRange (in tiles).
+[*][b]CrusaderDETweaker_Units.toml[/b]: per unit Health, Speed (0 to 30, lower is faster), gold cost, weapon / armour / horse requirements ("NONE" = gold-only hire), shield health, run-speed bonuses, MaxCount (cap on how many you can have), running, damage to buildings, towers and walls, and for ranged units AttackRange and EngageRange (in tiles).
 [*][b]CrusaderDETweaker_Structures.toml[/b]: per building health, costs, housing, MaxCount.
-[*][b]CrusaderDETweaker_GameplaySettings.toml[/b]: siege-engine stones, stealth, gates, team colours (RGB per player colour), trade prices, auto-trade, gameplay options. Applied at every game start and save load.
-[*][b]DamageMatrices\*.csv[/b]: damage per attacker and defender (melee, ranged, eunuch, ballista, fire, Bedouin healing, building fire). Rows are defenders, columns are attackers; -1 leaves the game value.
-[*][b]CrusaderDETweaker_GlobalMultipliers.cfg[/b]: global multipliers (health, damage taken, wall costs...), most apply without a restart.
+[*][b]CrusaderDETweaker_GameplaySettings.toml[/b]: siege-engine stones, stealth, gates, team colours (RGB per player colour), trade prices, auto-trade, Apothecary healing, gameplay options. Applied at every game start and save load.
+[*][b]DamageMatrices\*.csv[/b]: damage per attacker and defender (melee, ranged, eunuch, ballista, fire, Bedouin healing, building fire, siege stones). Rows are defenders, columns are attackers; -1 leaves the game value.
+[*][b]CrusaderDETweaker_GlobalMultipliers.cfg[/b]: global multipliers (health, damage taken, wall costs...). Restart the game after editing.
 [/list]
 
 [h2]4. Multiplayer: the host's settings for everyone[/h2]
-When the host has "Players who join use my configs" on (default) in the lobby's Mod Options window, tab "Crusader DE Tweaker", every player receives the host's config files and multipliers for that match. Your own files are never changed; they apply again when you leave. Host and players need the same 2.7.x version.
+When the host has "Players who join use my configs" on (default) in the lobby's Mod Options window, tab "Crusader DE Tweaker", every player receives the host's config files and multipliers for that match. Your own files are never changed; they apply again when you leave. Host and players need the same version of the mod.
 
 [h2]5. Updating[/h2]
 Steam updates the mod for you. Your config files are kept: the mod never resets your values, it only adds new settings on launch.
