@@ -55,6 +55,8 @@ namespace CrusaderDETweaker.Config.BepInEx.Systems
 
         public void Apply()
         {
+            // Custom-unit melee damage first: the multiplier below then scales its values too.
+            CrusaderDETweaker.Config.DamageMatrix.CustomUnits.CustomUnitMeleeDamage.Subscribe();
             MeleeDamageMultiplierHandler.Subscribe(MeleeDamageTakenMultiplier);
             RangedDamageMultiplierHandler.Subscribe(RangedDamageTakenMultiplier);
             HealthMultiplierHandler.Subscribe(HealthMultiplier);

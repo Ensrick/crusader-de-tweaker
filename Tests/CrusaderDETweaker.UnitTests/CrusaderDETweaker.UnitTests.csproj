@@ -31,6 +31,7 @@
     <Compile Include="..\..\Config\Toml\Core\Handlers\PropertyHandler.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\Config\Toml\Core\Handlers\PropertyRegistry.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\Data\ProjectileType.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Config\DamageMatrix\CustomUnits\CustomUnitMeleeTable.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\Tests\UnitIdsHits.cs" Link="Linked\%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Label="The plugin's on-load suites that need no game (OnLoadSuiteTests runs them)">

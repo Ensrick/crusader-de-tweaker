@@ -57,6 +57,9 @@ namespace CrusaderDETweaker.Config.DamageMatrix
             // Generate Mangonel / Catapult / Trebuchet damage matrix
             new SiegeProjectile.SiegeProjectileDamageMatrixGenerator().Generate();
 
+            // Melee damage of custom units added by other mods (one line per pair; created once, never rewritten)
+            CustomUnits.CustomUnitMeleeDamage.GenerateDefault();
+
             Plugin.Logger.LogInfo("Default damage matrices generated.");
         }
 
@@ -96,6 +99,9 @@ namespace CrusaderDETweaker.Config.DamageMatrix
 
             // Load Mangonel / Catapult / Trebuchet damage matrix
             new SiegeProjectile.SiegeProjectileDamageMatrixLoader().Load();
+
+            // Melee damage of custom units (applied per hit, see CustomUnitMeleeDamage)
+            CustomUnits.CustomUnitMeleeDamage.Reload();
 
             Plugin.Logger.LogInfo("Damage matrices loaded.");
         }

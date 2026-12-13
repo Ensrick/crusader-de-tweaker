@@ -165,6 +165,9 @@
     <Compile Include="Config\DamageMatrix\Core\MatrixPaths.cs" />
     <Compile Include="Config\DamageMatrix\Core\CsvHelper.cs" />
     <Compile Include="Config\DamageMatrix\Core\MatrixApplicationLoop.cs" />
+    <Compile Include="Config\DamageMatrix\CustomUnits\CustomUnitCatalog.cs" />
+    <Compile Include="Config\DamageMatrix\CustomUnits\CustomUnitMeleeDamage.cs" />
+    <Compile Include="Config\DamageMatrix\CustomUnits\CustomUnitMeleeTable.cs" />
     <Compile Include="Config\DamageMatrix\Core\ProjectileApiHelper.cs" />
     <Compile Include="Config\DamageMatrix\Core\UnitMatrixHelper.cs" />
     <Compile Include="Config\DamageMatrix\Core\BuildingMatrixHelper.cs" />

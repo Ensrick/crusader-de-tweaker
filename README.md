@@ -79,6 +79,35 @@ per-matchup values. They live in `{GameDir}\BepInEx\config\CrusaderDETweaker\Dam
 0 or more is applied to the game as-is; a negative value (`-1`) leaves the game's own value unchanged.
 Each generated file carries these instructions in its header comments.
 
+#### Custom units from other mods (`CrusaderDETweaker_CustomUnitMeleeDamage.csv`)
+
+Mods that add their own units (APIShared unit variants, for example a Mamluk that runs on the Heavy Camel)
+cannot get their own row or column in the matrices above: the game's tables have one entry per native unit
+type, and a variant shares its carrier's. Their melee damage goes in this list instead, **one line per pair**:
+
+```
+Attacker,Defender,Damage
+xcara.sultansbarracks:mamluk,*,90
+xcara.sultansbarracks:mamluk,CHIMP_TYPE_KNIGHT,50
+CHIMP_TYPE_SWORDSMAN,xcara.sultansbarracks:mamluk,50
+```
+
+- **Names:** the unit's full key `<plugin GUID>:<unit>`; the bare unit name (`mamluk`) while only one installed
+  mod has a unit of that name; a native type (`CHIMP_TYPE_KNIGHT` or `KNIGHT`); or `*` for every other unit.
+  One side must be a custom unit (native pairs belong in `CrusaderDETweaker_MeleeDamage.csv`).
+- **Lookup**, most specific first: unit vs unit, unit vs type, type vs unit, unit vs `*`, `*` vs unit. A pair
+  with no line keeps the carrier's value (including your changes to the melee matrix). A variant falls back to
+  its carrier type in the type columns.
+- **Mod defaults:** a mod may ship `BepInEx\plugins\<its folder>\CrusaderDETweaker\CustomUnitMeleeDamage.csv`
+  in the same format. Lines in your file win over them. New units need no change to the Tweaker.
+- **Same name in two mods:** both work under their full keys. A bare name that two installed mods use is not
+  applied; the log names both keys so you can write the one you mean. Nothing is taken over silently.
+- Lines for units that are not installed are skipped (one log line each) and work again once the mod is back.
+- The value replaces the game's table value for that hit; `UnitMeleeDamageTakenMultiplier` still scales it.
+  A hit whose damage another mod already set (a charge bonus, for example) is left alone.
+- Needs **APIShared** with its unit catalog (`APIShared.Units.UnitCatalog`); without it the list is ignored
+  and the Tweaker works as before. The file is host-synced in multiplayer like the matrices.
+
 **When to use:** any damage change. The global multipliers below then scale on top of whatever the
 matrices set. Files are generated on first launch and never overwritten, so your edits are safe.
 

@@ -1,3 +1,11 @@
+Unreleased - Melee damage for units that other mods add (custom units):
+
+       - **New: `DamageMatrices\CrusaderDETweaker_CustomUnitMeleeDamage.csv`**, the melee damage of units other mods add as APIShared unit variants (a Mamluk on the Heavy Camel, for example), one line per pair (`Attacker,Defender,Damage`). Such units share their carrier's row and column in the game's table, so the matrix cannot hold their values. Names are full unit keys (`<plugin GUID>:<unit>`), a bare unit name while only one installed mod has it, native types or `*`. Lookup: unit vs unit, unit vs type, type vs unit, unit vs `*`, `*` vs unit; no line = the carrier's value. Mods may ship defaults in `BepInEx\plugins\<mod>\CrusaderDETweaker\CustomUnitMeleeDamage.csv`; the user's lines win. No code change per unit or mod. Contributed by CrynCara.
+       - Two mods with a unit of the same name: both keep working under their full keys; a bare name they share is refused with both keys in the log.
+       - Applied in the `OnUnitTakeMeleeDamage` Pre event before `UnitMeleeDamageTakenMultiplier`, only when no other mod set the hit's damage. The file is host-synced (sync file id 18).
+       - Optional: needs APIShared with `APIShared.Units.UnitCatalog` (found by reflection, no build reference). Without it nothing changes.
+       - Developer: `Config/DamageMatrix/CustomUnits/` (table logic with unit tests in `Tests/CrusaderDETweaker.UnitTests/CustomUnitMeleeTableTests.cs`, catalog bridge, game glue). Simulation version not changed in this proposal; the author decides.
+
 2.12.3 - Auto Trade in single-player skirmishes; one failing setting no longer stops the others (2026-12-12):
 
        - **Fix: one GameplaySettings section that fails no longer skips the sections after it** (GitHub #8: on Script Extender 2.15 the failing Auto Trade section also switched off Team Colors and Apothecary Healing in 2.11.3). Each section is applied on its own; the log names the failed one. Contributed by CrynCara (GitHub PR 9).
