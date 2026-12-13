@@ -136,7 +136,18 @@ namespace CrusaderDETweaker.Config.Core
         {
             try
             {
-                return GameNetworkAPI.IsMultiplayerGame() || GameNetworkAPI.IsNetworkedEnvironment();
+                // Not GameNetworkAPI.IsNetworkedEnvironment(): it is true whenever Platform_Multiplayer.activeLobby is
+                // set, and the game runs every local skirmish through an all-local skirmish lobby (members with
+                // SkirmishMember; gameMembers = one entry per player, all with steamID 0, skirmishAI false and isSelf
+                // false). With it, auto-trade was never written in a single-player skirmish ("not applied in
+                // multiplayer", measured on SE 2.15.2, game 2.8.0.2).
+                // Multiplayer = the game says so, or a game member is a real Steam user other than this PC.
+                if (GameNetworkAPI.IsMultiplayerGame()) return true;
+                var members = global::Platform_Multiplayer.Instance?.gameMembers;
+                if (members != null)
+                    foreach (var member in members)
+                        if (member != null && !member.skirmishAI && !member.isSelf && member.steamID > 1000) return true;
+                return false;
             }
             catch
             {
